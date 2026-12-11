@@ -1,5 +1,12 @@
 # Change Log
 
+## [2.4.2](https://github.com/networknt/openapi-parser/tree/2.4.2) (2026-12-11)
+
+**Commits:**
+
+- upgrade to version 2.4.2 before release in patch branch ([09d7ef7](https://github.com/networknt/openapi-parser/commit/09d7ef7e11d08902b20cadd483594166d52141c8)) (by Steve Hu)
+- upgrade jackson to 2.22.4 from 2.22.3 ([80280e5](https://github.com/networknt/openapi-parser/commit/80280e51a8b73fc0d2f4c2124ccbc7092ab09856)) (by Steve Hu)
+
 ## [2.4.1](https://github.com/networknt/openapi-parser/tree/2.4.1) (2026-10-11)
 
 **Commits:**
