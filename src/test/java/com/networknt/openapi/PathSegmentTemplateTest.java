@@ -9,6 +9,50 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PathSegmentTemplateTest {
     @Test
+    void concretePathWinsEvenWhenDeclaredAfterCompositeTemplate() {
+        var helper = new OpenApiHelper("""
+                openapi: 3.0.3
+                info: {title: Files, version: '1'}
+                paths:
+                  /files/{name}.json:
+                    get:
+                      responses:
+                        '200': {description: OK}
+                  /files/index.json:
+                    get:
+                      responses:
+                        '200': {description: OK}
+                  /files/{name}:
+                    get:
+                      responses:
+                        '200': {description: OK}
+                """);
+        assertEquals("/files/index.json", helper.findMatchingApiPath(
+                new ApiNormalisedPath("/files/index.json", "")).orElseThrow().original());
+        assertEquals("/files/{name}.json", helper.findMatchingApiPath(
+                new ApiNormalisedPath("/files/other.json", "")).orElseThrow().original());
+    }
+
+    @Test
+    void separatorsCannotSplitEncodedOctets() {
+        assertEquals(List.of(new Capture("a", "foo"), new Capture("b", "bar%20baz")),
+                match("{a}2{b}", "foo2bar%20baz"));
+        assertNull(match("{a}0{b}", "foo%20baz"));
+        assertNull(match("{a}x%2{b}", "foox%20baz"));
+        assertNull(match("{a}a", "foo%3A"));
+        assertNull(match("x%{b}", "x%2fbaz"));
+        assertEquals(List.of(new Capture("a", "foo%2f"), new Capture("b", "bar")),
+                match("{a}2{b}", "foo%2f2bar"));
+    }
+
+    @Test
+    void adjacentPlaceholdersSplitOnlyBetweenOctets() {
+        assertEquals(List.of(new Capture("a", "foo"), new Capture("b", "%2F")),
+                match("{a}{b}", "foo%2F"));
+        assertNull(match("{a}{b}", "%20"));
+    }
+
+    @Test
     void singleParameterAccessorNeverCombinesNames() {
         var path = new ApiNormalisedPath("/{id}/{name}.{ext}", "");
         assertEquals("id", path.paramName(1));

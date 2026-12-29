@@ -1,6 +1,7 @@
 package com.networknt.openapi;
 
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 
 /** Matches OpenAPI placeholders against a single raw URI segment, before percent decoding. */
@@ -10,6 +11,22 @@ public final class PathSegmentTemplate {
     static boolean isSingleParameter(String template) {
         return template.startsWith("{") && template.endsWith("}")
                 && template.indexOf('}') == template.length() - 1 && template.indexOf('{', 1) < 0;
+    }
+
+    // Both ends of a literal must fall between URI tokens. A zero-length
+    // literal is the split point between two adjacent placeholders.
+    private static boolean matchesLiteral(String segment, int offset, String template, int from, int length) {
+        return segment.regionMatches(true, offset, template, from, length)
+                && !insideEscape(segment, offset) && !insideEscape(segment, offset + length);
+    }
+
+    private static boolean insideEscape(String segment, int boundary) {
+        for (int i = Math.max(0, boundary - 2); i < boundary; i++) {
+            if (segment.charAt(i) == '%' && i + 2 < segment.length()
+                    && HexFormat.isHexDigit(segment.charAt(i + 1))
+                    && HexFormat.isHexDigit(segment.charAt(i + 2))) return true;
+        }
+        return false;
     }
 
     public record Capture(String name, String rawValue) {}
@@ -27,7 +44,7 @@ public final class PathSegmentTemplate {
         if (close < 0) return template.equalsIgnoreCase(segment) ? List.of() : null;
         int suffixLength = template.length() - close - 1;
         int end = segment.length() - suffixLength;
-        if (!segment.regionMatches(true, end, template, close + 1, suffixLength)) return null;
+        if (!matchesLiteral(segment, end, template, close + 1, suffixLength)) return null;
 
         List<Capture> captures = new ArrayList<>();
         while (close >= 0) {
@@ -37,13 +54,13 @@ public final class PathSegmentTemplate {
             int length = open - (previous + 1);
             int start;
             if (previous < 0) {
-                if (!segment.regionMatches(true, 0, template, 0, length)) return null;
+                if (!matchesLiteral(segment, 0, template, 0, length)) return null;
                 start = length;
             } else {
                 // Each placeholder needs a nonempty value. For adjacent placeholders
                 // the right one takes the shortest possible value.
                 start = end - 1;
-                while (start > length && !segment.regionMatches(true, start - length, template, previous + 1, length)) {
+                while (start > length && !matchesLiteral(segment, start - length, template, previous + 1, length)) {
                     start--;
                 }
                 if (start <= length) return null;
