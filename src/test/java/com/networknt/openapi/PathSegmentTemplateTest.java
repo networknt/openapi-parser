@@ -9,6 +9,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PathSegmentTemplateTest {
     @Test
+    void adjacentPlaceholdersKeepUtf8CharactersIntact() {
+        for (String character : List.of("%C3%A9", "%e2%82%ac", "%F0%9F%98%80", "😀")) {
+            assertEquals(List.of(new Capture("a", "foo"), new Capture("b", character)),
+                    match("{a}{b}", "foo" + character));
+            assertNull(match("{a}{b}", character));
+        }
+        assertEquals(List.of(new Capture("a", "%C3%A9"), new Capture("b", "%E2%82%AC")),
+                match("{a}{b}", "%C3%A9%E2%82%AC"));
+    }
+
+    @Test
     void concretePathWinsEvenWhenDeclaredAfterCompositeTemplate() {
         var helper = new OpenApiHelper("""
                 openapi: 3.0.3

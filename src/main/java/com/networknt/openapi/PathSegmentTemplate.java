@@ -13,20 +13,26 @@ public final class PathSegmentTemplate {
                 && template.indexOf('}') == template.length() - 1 && template.indexOf('{', 1) < 0;
     }
 
-    // Both ends of a literal must fall between URI tokens. A zero-length
+    // Both ends of a literal must fall between complete characters. A zero-length
     // literal is the split point between two adjacent placeholders.
     private static boolean matchesLiteral(String segment, int offset, String template, int from, int length) {
         return segment.regionMatches(true, offset, template, from, length)
-                && !insideEscape(segment, offset) && !insideEscape(segment, offset + length);
+                && isCharacterBoundary(segment, offset) && isCharacterBoundary(segment, offset + length);
     }
 
-    private static boolean insideEscape(String segment, int boundary) {
-        for (int i = Math.max(0, boundary - 2); i < boundary; i++) {
-            if (segment.charAt(i) == '%' && i + 2 < segment.length()
-                    && HexFormat.isHexDigit(segment.charAt(i + 1))
-                    && HexFormat.isHexDigit(segment.charAt(i + 2))) return true;
-        }
-        return false;
+    private static boolean isCharacterBoundary(String segment, int boundary) {
+        if (boundary == 0 || boundary == segment.length()) return true;
+        if (Character.isSurrogatePair(segment.charAt(boundary - 1), segment.charAt(boundary))) return false;
+        // Never split a %HH escape or start a capture at a UTF-8 continuation byte (10xxxxxx).
+        if (isEscapeAt(segment, boundary - 1) || isEscapeAt(segment, boundary - 2)) return false;
+        return !isEscapeAt(segment, boundary)
+                || (HexFormat.fromHexDigits(segment, boundary + 1, boundary + 3) & 0xC0) != 0x80;
+    }
+
+    private static boolean isEscapeAt(String segment, int index) {
+        return index >= 0 && index + 2 < segment.length() && segment.charAt(index) == '%'
+                && HexFormat.isHexDigit(segment.charAt(index + 1))
+                && HexFormat.isHexDigit(segment.charAt(index + 2));
     }
 
     public record Capture(String name, String rawValue) {}
