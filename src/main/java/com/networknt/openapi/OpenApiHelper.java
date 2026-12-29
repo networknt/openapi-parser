@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -69,6 +70,8 @@ public class OpenApiHelper {
             // OpenAPI path keys are relative to servers, even when their first
             // segment happens to equal the server base path. Normalize once.
             apiPaths = openApi3.getPaths().keySet().stream()
+                    // Stable sort keeps declaration order within each group.
+                    .sorted(Comparator.comparing(path -> path.contains("{")))
                     .map(p -> (NormalisedPath) new ApiNormalisedPath(p, ""))
                     .toList();
         }
