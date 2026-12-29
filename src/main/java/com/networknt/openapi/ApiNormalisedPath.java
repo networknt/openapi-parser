@@ -75,7 +75,7 @@ public class ApiNormalisedPath implements NormalisedPath {
     @Override
     public boolean isParam(int index) {
         final String part = part(index);
-        return part.startsWith("{") && part.endsWith("}");
+        return PathSegmentTemplate.isSingleParameter(part);
     }
 
     @Override
