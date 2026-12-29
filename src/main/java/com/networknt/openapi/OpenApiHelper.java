@@ -178,10 +178,8 @@ public class OpenApiHelper {
             return false;
         }
         for (int i = 0; i < requestPath.parts().size(); i++) {
-            if (requestPath.part(i).equalsIgnoreCase(apiPath.part(i)) || apiPath.isParam(i)) {
-                continue;
-            }
-            return false;
+            if (apiPath.isParam(i)) continue;
+            if (PathSegmentTemplate.match(apiPath.part(i), requestPath.part(i)) == null) return false;
         }
         return true;
     }
