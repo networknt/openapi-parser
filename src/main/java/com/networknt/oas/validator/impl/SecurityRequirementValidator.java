@@ -16,6 +16,7 @@ import com.networknt.oas.model.OpenApi3;
 import com.networknt.oas.model.SecurityParameter;
 import com.networknt.oas.model.SecurityRequirement;
 import com.networknt.oas.validator.ObjectValidatorBase;
+import com.networknt.oas.validator.ValidationContext;
 
 import java.util.Map;
 import java.util.Set;
@@ -34,7 +35,7 @@ public class SecurityRequirementValidator extends ObjectValidatorBase<SecurityRe
 	}
 
 	public void checkAllSchemesDefined(Overlay<Map<String, SecurityParameter>> requirements) {
-		OpenApi3 model = value.getModel();
+		OpenApi3 model = ValidationContext.getModel(value);
 		Set<String> definedSchemes = model.getSecuritySchemes().keySet();
 		MapOverlay<SecurityParameter> mapOverlay = Overlay.getMapOverlay(requirements);
 		for (String name : mapOverlay.keySet()) {

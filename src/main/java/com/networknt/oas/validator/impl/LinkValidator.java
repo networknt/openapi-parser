@@ -14,6 +14,7 @@ import com.networknt.jsonoverlay.Overlay;
 import com.networknt.oas.model.*;
 import com.networknt.oas.model.impl.LinkImpl;
 import com.networknt.oas.validator.ObjectValidatorBase;
+import com.networknt.oas.validator.ValidationContext;
 import com.networknt.oas.validator.ValidationResults;
 
 import java.util.Collection;
@@ -44,6 +45,7 @@ public class LinkValidator extends ObjectValidatorBase<Link> {
 	}
 
 	private Operation checkValidOperation(Link link) {
+		OpenApi3 model = ValidationContext.getModel(value);
 		String opId = link.getOperationId();
 		String operationRef = link.getOperationRef();
 		Operation op = null;
@@ -53,14 +55,14 @@ public class LinkValidator extends ObjectValidatorBase<Link> {
 			results.addError(msg(OpIdAndOpRefInLink), value);
 		}
 		if (opId != null) {
-			op = findOperationById(Overlay.of(link).getModel(), opId);
+			op = findOperationById(model, opId);
 			if (op == null) {
 				results.addError(msg(OpIdNotFound, opId), value);
 			}
 		}
 		String relativePath = getRelativePath(operationRef, results);
 		if (relativePath != null) {
-			op = findOperationByPath(Overlay.of(link).getModel(), relativePath, results);
+			op = findOperationByPath(model, relativePath, results);
 			if (op == null) {
 				results.addError(msg(OpPathNotFound, operationRef), value);
 			}
@@ -76,7 +78,7 @@ public class LinkValidator extends ObjectValidatorBase<Link> {
 		Map<String, Integer> opParamCounts = getParamNameCounts(op.getParameters());
 		Map<String, String> params = link.getParameters();
 		for (String paramName : params.keySet()) {
-			int count = opParamCounts.get(paramName);
+			int count = opParamCounts.getOrDefault(paramName, 0);
 			if (count == 0) {
 				results.addError(msg(OpenApi3Messages.BadLinkParam, paramName), Overlay.of(params, paramName));
 			} else if (count > 1) {
@@ -87,8 +89,11 @@ public class LinkValidator extends ObjectValidatorBase<Link> {
 
 	private Operation findOperationById(OpenApi3 model, String operationId) {
 		for (Path path : model.getPaths().values()) {
+			if (path == null) {
+				continue;
+			}
 			for (Operation op : path.getOperations().values()) {
-				if (operationId.equals(op.getOperationId())) {
+				if (op != null && operationId.equals(op.getOperationId())) {
 					return op;
 				}
 			}
@@ -112,6 +117,9 @@ public class LinkValidator extends ObjectValidatorBase<Link> {
 	private Map<String, Integer> getParamNameCounts(Collection<? extends Parameter> parameters) {
 		Map<String, Integer> counts = new HashMap<>();
 		for (Parameter parameter : parameters) {
+			if (parameter == null) {
+				continue;
+			}
 			String name = parameter.getName();
 			if (counts.containsKey(name)) {
 				counts.put(name, 1 + counts.get(name));

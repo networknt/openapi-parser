@@ -109,6 +109,99 @@ class ReferenceValidationTest {
 		assertTrue(errors(model).getFirst().getMsg().contains("#/missing"));
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"responses", "requestBodies", "parameters", "headers"})
+	void checksSchemaInsideSharedExternalComponent(String component, @TempDir Path dir) throws Exception {
+		boolean hasContent = component.equals("responses") || component.equals("requestBodies");
+		String fields = switch (component) {
+			case "parameters" -> "name: id, in: query, schema: {$ref: '#/Missing'}";
+			case "headers" -> "schema: {$ref: '#/Missing'}";
+			default -> "description: OK, content: {application/json: {schema: {$ref: '#/Missing'}}}";
+		};
+		var shared = Files.writeString(dir.resolve("shared.yaml"), "Thing: {" + fields + "}\n");
+		var base = dir.resolve("api.yaml").toUri().toURL();
+		String spec = SPEC + """
+				    {}
+				  %s:
+				    A: {$ref: './shared.yaml#/Thing'}
+				    B: {$ref: './shared.yaml#/Thing'}
+				""".formatted(component);
+		var tree = new JsonLoader().loadString(null, spec);
+		for (var model : List.of(parser.parse(spec, base), parser.parse(tree, base))) {
+			assertFalse(model.isValid(), component);
+			var errors = errors(model);
+			assertEquals(1, errors.size(), errors::toString);
+			var error = errors.getFirst();
+			assertTrue(error.getMsg().contains("#/Missing"), error::getMsg);
+			var position = error.getPositionInfo();
+			assertEquals(shared.toUri().toURL().toString(), position.getDocumentUrl());
+			assertEquals(hasContent ? "/Thing/content/application~1json/schema" : "/Thing/schema",
+					position.getPointer().toString());
+		}
+	}
+
+	@Test
+	void externalObjectsCanUseRootOperationsAndSecuritySchemes(@TempDir Path dir) throws Exception {
+		Files.writeString(dir.resolve("shared.yaml"), """
+				Path:
+				  get:
+				    operationId: getPet
+				    security:
+				      - token: []
+				    responses:
+				      '200': {$ref: '#/Response'}
+				Response:
+				  description: OK
+				  links:
+				    self: {operationId: getPet}
+				""");
+		var model = parser.parse("""
+				openapi: 3.0.0
+				info: {title: Test, version: 1.0.0}
+				paths:
+				  /pet: {$ref: './shared.yaml#/Path'}
+				components:
+				  securitySchemes:
+				    token: {type: apiKey, in: header, name: X-Token}
+				""", dir.resolve("api.yaml").toUri().toURL());
+		assertTrue(model.isValid(), () -> errors(model).toString());
+	}
+
+	@Test
+	void externalLinkValidationToleratesUnresolvedPathsAndParameters(@TempDir Path dir) throws Exception {
+		Files.writeString(dir.resolve("shared.yaml"), """
+				Link:
+				  operationId: getPet
+				  parameters: {id: 1}
+				""");
+		var model = parser.parse("""
+				openapi: 3.0.0
+				info: {title: Test, version: 1.0.0}
+				paths:
+				  /missing: {$ref: '#/MissingPath'}
+				  /pet:
+				    get:
+				      operationId: getPet
+				      parameters: [{$ref: '#/MissingParameter'}]
+				      responses:
+				        '200': {description: OK}
+				components:
+				  links:
+				    self: {$ref: './shared.yaml#/Link'}
+				""", dir.resolve("api.yaml").toUri().toURL());
+		var errors = errors(model);
+		assertTrue(errors.stream().anyMatch(e -> e.getMsg().contains("#/MissingPath")), errors::toString);
+		assertTrue(errors.stream().anyMatch(e -> e.getMsg().contains("#/MissingParameter")), errors::toString);
+		assertTrue(errors.stream().anyMatch(e -> e.getMsg().contains("Link parameter")), errors::toString);
+	}
+
+	@ParameterizedTest
+	@CsvSource({"maxLength, non-negative", "multipleOf, positive"})
+	void describesNumericConstraint(String field, String constraint) {
+		var model = parser.parse(SPEC + "    Pet: {" + field + ": -1}\n", null);
+		assertEquals("Value -1 must be " + constraint, errors(model).getFirst().getMsg());
+	}
+
 	@Test
 	void reportsOneErrorAtTheSharedExternalSchema(@TempDir Path dir) throws Exception {
 		var file = Files.writeString(dir.resolve("shared.yaml"), """
