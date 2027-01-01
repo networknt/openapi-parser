@@ -34,7 +34,12 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 				return path.tail().matches() ? _getOverlay(F_additionalProperties, Boolean.class) : null;
 			}
 			Schema schema = getAdditionalPropertiesSchema();
-			return schema == null ? null : Overlay.of(schema).find(path.tail());
+			if (schema == null) {
+				return path.tail().matches()
+						? SchemaField.unwrap(_getOverlay(F_additionalPropertiesSchema, Schema.class))
+						: null;
+			}
+			return Overlay.of(schema).find(path.tail());
 		}
 		return SchemaField.unwrap(super._findInternal(path));
 	}
