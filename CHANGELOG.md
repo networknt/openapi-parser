@@ -1,5 +1,11 @@
 # Change Log
 
+## Unreleased
+
+- Multipart encoding headers now support Header Objects and references. The
+  deprecated `EncodingProperty.getHeaders()` overloads return snapshots. Use
+  `setHeaderObject` and `removeHeader` to change entries in the model.
+
 ## [2.4.1](https://github.com/networknt/openapi-parser/tree/2.4.1) (2026-10-11)
 
 **Commits:**

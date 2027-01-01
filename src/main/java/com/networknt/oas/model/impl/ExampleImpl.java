@@ -26,6 +26,13 @@ public class ExampleImpl extends PropertiesOverlay<Example> implements Example {
 		return overlay.getParent() instanceof MapOverlay<?> ? overlay.getPathInParent() : null;
 	}
 
+	@Override
+	protected JsonNode _toJsonInternal(SerializationOptions options) {
+		// An explicitly empty map entry must round-trip as an object, not null.
+		JsonNode result = super._toJsonInternal(options);
+		return result.isMissingNode() && json != null && json.isObject() ? _jsonObject() : result;
+	}
+
 	public ExampleImpl(JsonNode json, JsonOverlay<?> parent, ReferenceManager refMgr) {
 		super(json, parent, factory, refMgr);
 	}

@@ -13,6 +13,7 @@ package com.networknt.oas.validator;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.*;
 import com.networknt.jsonoverlay.*;
+import com.networknt.oas.model.Schema;
 
 import java.io.IOException;
 import java.net.MalformedURLException;
@@ -37,7 +38,9 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 	public final void validate(Overlay<V> value) {
 		this.value = value;
 		this.results = ValidationContext.getValidationResults();
-		checkJsonType(value, getAllowedJsonTypes(value), results);
+		if (!(value.getOverlay() instanceof Schema)) {
+			checkJsonType(value, getAllowedJsonTypes(value), results);
+		}
 		runValidations();
 	}
 
@@ -199,17 +202,38 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 		Overlay<F> field = Overlay.of(propValue, name, fieldClass);
 		// An unresolved reference has no value, so the usual presence check would skip it.
 		if (validator != null && value.isReference(name)) {
-			ReferencesChecker.checkReference(value.getReference(name), results, field);
+			Reference reference = value.getReference(name);
+			ReferencesChecker.checkReference(reference, results, field);
+			if (reference.isInvalid()) {
+				return field;
+			}
 		}
-		checkJsonType(field, getAllowedJsonTypes(field), results);
+		// Unwrap a schema field without materializing absent recursive children.
+		// The schema validator checks the concrete JSON type once.
+		if (fieldClass == Schema.class && !value.isReference(name) && (field.isPresent() || field.isElaborated())) {
+			@SuppressWarnings("unchecked")
+			IJsonOverlay<F> schema = (IJsonOverlay<F>) field.get();
+			field = Overlay.of(schema);
+		}
+		if (fieldClass != Schema.class) {
+			checkJsonType(field, getAllowedJsonTypes(field), results);
+		}
 		checkMissing(field, required);
-		if (field != null && field.isPresent() && validator != null) {
+		if (validator != null && field != null && presentForValidation(field)) {
 			validator.validate(field);
 			for (Consumer<Overlay<F>> otherCheck : otherChecks) {
 				otherCheck.accept(field);
 			}
 		}
 		return field;
+	}
+
+	static boolean presentForValidation(Overlay<?> field) {
+		// Editing a child of a missing schema does not update the parent overlay's
+		// presence flag. Only inspect schemas the caller has already materialized.
+		return field.isPresent() || (field.getOverlay() instanceof Schema && field.isElaborated()
+				&& field.getParsedJson() != null && field.getParsedJson().isMissingNode()
+				&& !field.toJson().isMissingNode());
 	}
 
 	public <X> Overlay<List<X>> validateListField(String name, boolean nonEmpty, boolean unique, Class<X> itemClass,

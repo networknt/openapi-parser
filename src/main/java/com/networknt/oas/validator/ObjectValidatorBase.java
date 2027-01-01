@@ -15,7 +15,7 @@ public abstract class ObjectValidatorBase<V> extends ValidatorBase<V> {
 	@Override
 	public void runValidations() {
 		// Reference failures are reported at the use site. Validate the resolved object only once.
-		if (!value.isPresent()) {
+		if (!presentForValidation(value)) {
 			return;
 		}
 		var target = value.getReferenceOverlay();

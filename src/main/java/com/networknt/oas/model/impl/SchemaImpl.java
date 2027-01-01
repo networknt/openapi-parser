@@ -30,11 +30,18 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 	@Override
 	public JsonOverlay<?> _findInternal(JsonPointer path) {
 		if (path.matchesProperty("additionalProperties")) {
-			return path.tail().matches() ? _getOverlay("additionalProperties", BooleanOverlay.class)
-					: _get("additionalPropertiesSchema", SchemaImpl.class)._findInternal(path.tail());
-		} else {
-			return super._findInternal(path);
+			if (getAdditionalProperties() != null) {
+				return path.tail().matches() ? _getOverlay(F_additionalProperties, Boolean.class) : null;
+			}
+			Schema schema = getAdditionalPropertiesSchema();
+			if (schema == null) {
+				return path.tail().matches()
+						? SchemaField.unwrap(_getOverlay(F_additionalPropertiesSchema, Schema.class))
+						: null;
+			}
+			return Overlay.of(schema).find(path.tail());
 		}
+		return SchemaField.unwrap(super._findInternal(path));
 	}
 
 	public SchemaImpl(JsonNode json, JsonOverlay<?> parent, ReferenceManager refMgr) {
@@ -43,6 +50,48 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 
 	public SchemaImpl(Schema schema, JsonOverlay<?> parent, ReferenceManager refMgr) {
 		super(schema, parent, factory, refMgr);
+	}
+
+	static Schema forAssignment(Schema schema, ReferenceManager destination) {
+		if (schema == null) {
+			return null;
+		}
+		SchemaImpl source = (SchemaImpl) schema;
+		if (source.refMgr == destination) {
+			return schema;
+		}
+		String external = source.externalTarget(destination);
+		if (external != null) {
+			if (source.refMgr.getRegistry() == destination.getRegistry()) {
+				return schema;
+			}
+			// Resolve in the receiving model so its getters and validation use
+			// the same target as a later parse of its serialized reference.
+			var entry = factory.create(_jsonObject().put("$ref", external), null, destination);
+			Schema resolved = Overlay.of(entry).get();
+			if (resolved == null) {
+				throw new IllegalArgumentException("Cannot resolve assigned schema " + external);
+			}
+			return resolved;
+		}
+		JsonNode copy = source.toJson();
+		new HeaderCopy(source.refMgr).rebase(source.overlay, copy);
+		return Overlay.of(factory.create(copy, null, destination)).get();
+	}
+
+	String externalTarget(ReferenceManager destination) {
+		if (refMgr == destination) {
+			return null;
+		}
+		var root = overlay.getRoot();
+		return !(root instanceof OpenApi3) && root._getCreatingRef() != null ? overlay.getJsonReference() : null;
+	}
+
+	@Override
+	protected JsonNode _toJsonInternal(SerializationOptions options) {
+		// An explicitly supplied empty schema is meaningful in fields, maps and lists.
+		JsonNode result = super._toJsonInternal(options);
+		return result.isMissingNode() && json != null && json.isObject() ? _jsonObject() : result;
 	}
 
 	// Title
@@ -471,7 +520,7 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 
 	@Override
 	public void setNotSchema(Schema notSchema) {
-		_setScalar("notSchema", notSchema, Schema.class);
+		_setScalar("notSchema", SchemaImpl.forAssignment(notSchema, refMgr), Schema.class);
 	}
 
 	// ItemsSchema
@@ -487,7 +536,7 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 
 	@Override
 	public void setItemsSchema(Schema itemsSchema) {
-		_setScalar("itemsSchema", itemsSchema, Schema.class);
+		_setScalar("itemsSchema", SchemaImpl.forAssignment(itemsSchema, refMgr), Schema.class);
 	}
 
 	// Property
@@ -544,7 +593,9 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 
 	@Override
 	public void setAdditionalPropertiesSchema(Schema additionalPropertiesSchema) {
-		_setScalar("additionalPropertiesSchema", additionalPropertiesSchema, Schema.class);
+		Schema prepared = forAssignment(additionalPropertiesSchema, refMgr);
+		_setScalar(F_additionalProperties, null, Boolean.class);
+		_setScalar(F_additionalPropertiesSchema, prepared, Schema.class);
 	}
 
 	// AdditionalProperties
@@ -561,7 +612,8 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 
 	@Override
 	public void setAdditionalProperties(Boolean additionalProperties) {
-		_setScalar("additionalProperties", additionalProperties, Boolean.class);
+		_setScalar(F_additionalPropertiesSchema, null, Schema.class);
+		_setScalar(F_additionalProperties, additionalProperties, Boolean.class);
 	}
 
 	// UnevaluatedProperties
@@ -879,11 +931,17 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 		_createList("allOfSchemas", "allOf", SchemaImpl.factory);
 		_createList("oneOfSchemas", "oneOf", SchemaImpl.factory);
 		_createList("anyOfSchemas", "anyOf", SchemaImpl.factory);
-		_createScalar("notSchema", "not", SchemaImpl.factory);
-		_createScalar("itemsSchema", "items", SchemaImpl.factory);
+		_createScalar("notSchema", "not", SchemaField.not);
+		_createScalar("itemsSchema", "items", SchemaField.items);
 		_createMap("properties", "properties", SchemaImpl.factory, null);
-		_createScalar("additionalPropertiesSchema", "additionalProperties", SchemaImpl.factory);
+		_createScalar("additionalPropertiesSchema", "additionalProperties", SchemaField.additionalProperties);
 		_createScalar("additionalProperties", "additionalProperties", BooleanOverlay.factory);
+		// Only one of the two overlays may serialize this JSON property.
+		if (json.path(F_additionalProperties).isBoolean()) {
+			_setScalar(F_additionalPropertiesSchema, null, Schema.class);
+		} else {
+			_setScalar(F_additionalProperties, null, Boolean.class);
+		}
 		_createScalar("unevaluatedProperties", "unevaluatedProperties", BooleanOverlay.factory);
 		_createScalar("description", "description", StringOverlay.factory);
 		_createScalar("format", "format", StringOverlay.factory);
@@ -899,7 +957,9 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 		_createMap("extensions", "", ObjectOverlay.factory, "x-.+");
 	}
 
-	public static OverlayFactory<Schema> factory = new OverlayFactory<Schema>() {
+	public static OverlayFactory<Schema> factory = new SchemaFactory();
+
+	static class SchemaFactory extends OverlayFactory<Schema> {
 
 		@Override
 		protected Class<? extends JsonOverlay<? super Schema>> getOverlayClass() {
@@ -928,7 +988,7 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 		protected boolean isExtendedType() {
 			return false;
 		}
-	};
+	}
 
 	private static Class<? extends Schema> getSubtypeOf(Schema schema) {
 		return Schema.class;

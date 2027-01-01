@@ -86,8 +86,8 @@ paths:
                 fooEncoding:
                   contentType: contentType
                   headers:
-                    foo: foo
-                    bar: bar
+                    foo: {description: foo}
+                    bar: {schema: {type: string, title: bar}}
                   style: style
                   explode: true
                   x-foo: foo

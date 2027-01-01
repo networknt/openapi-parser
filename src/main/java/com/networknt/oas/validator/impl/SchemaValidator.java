@@ -24,6 +24,11 @@ public class SchemaValidator extends ObjectValidatorBase<Schema> {
 
 	@Override
 	public void runObjectValidations() {
+		var json = value.getParsedJson();
+		if (json != null && !json.isMissingNode() && !json.isObject()) {
+			checkJsonType(value, getAllowedJsonTypes(value), results);
+			return;
+		}
 		Schema schema = (Schema) value.getOverlay();
 		validateStringField(F_title, false);
 		validateStringField(F_description, false);

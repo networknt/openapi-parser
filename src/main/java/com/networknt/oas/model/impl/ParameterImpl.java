@@ -10,6 +10,7 @@
  *******************************************************************************/
 package com.networknt.oas.model.impl;
 
+import tools.jackson.core.JsonPointer;
 import tools.jackson.databind.JsonNode;
 import com.networknt.jsonoverlay.*;
 import com.networknt.oas.model.*;
@@ -167,6 +168,11 @@ public class ParameterImpl extends PropertiesOverlay<Parameter> implements Param
 		_setScalar("example", example, Object.class);
 	}
 
+	@Override
+	protected JsonOverlay<?> _findInternal(JsonPointer path) {
+		return SchemaField.unwrap(super._findInternal(path));
+	}
+
 	// Schema
 	@Override
 	public Schema getSchema() {
@@ -180,7 +186,7 @@ public class ParameterImpl extends PropertiesOverlay<Parameter> implements Param
 
 	@Override
 	public void setSchema(Schema schema) {
-		_setScalar("schema", schema, Schema.class);
+		_setScalar("schema", SchemaImpl.forAssignment(schema, refMgr), Schema.class);
 	}
 
 	// AllowReserved
@@ -347,7 +353,7 @@ public class ParameterImpl extends PropertiesOverlay<Parameter> implements Param
 		_createMap("contentMediaTypes", "content", MediaTypeImpl.factory, null);
 		_createMap("examples", "examples", ExampleImpl.factory, "[a-zA-Z0-9\\._-]+");
 		_createScalar("example", "example", ObjectOverlay.factory);
-		_createScalar("schema", "schema", SchemaImpl.factory);
+		_createScalar("schema", "schema", SchemaField.factory);
 		_createScalar("allowReserved", "allowReserved", BooleanOverlay.factory);
 		_createScalar("explode", "explode", BooleanOverlay.factory);
 		_createScalar("style", "style", StringOverlay.factory);

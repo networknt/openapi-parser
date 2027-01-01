@@ -10,6 +10,7 @@
  *******************************************************************************/
 package com.networknt.oas.model.impl;
 
+import tools.jackson.core.JsonPointer;
 import tools.jackson.databind.JsonNode;
 import com.networknt.jsonoverlay.*;
 import com.networknt.oas.model.*;
@@ -18,12 +19,24 @@ import java.util.Map;
 
 public class MediaTypeImpl extends PropertiesOverlay<MediaType> implements MediaType {
 
+	@Override
+	protected JsonNode _toJsonInternal(SerializationOptions options) {
+		// An explicitly empty map entry must round-trip as an object, not null.
+		JsonNode result = super._toJsonInternal(options);
+		return result.isMissingNode() && json != null && json.isObject() ? _jsonObject() : result;
+	}
+
 	public MediaTypeImpl(JsonNode json, JsonOverlay<?> parent, ReferenceManager refMgr) {
 		super(json, parent, factory, refMgr);
 	}
 
 	public MediaTypeImpl(MediaType mediaType, JsonOverlay<?> parent, ReferenceManager refMgr) {
 		super(mediaType, parent, factory, refMgr);
+	}
+
+	@Override
+	protected JsonOverlay<?> _findInternal(JsonPointer path) {
+		return SchemaField.unwrap(super._findInternal(path));
 	}
 
 	// Schema
@@ -39,7 +52,7 @@ public class MediaTypeImpl extends PropertiesOverlay<MediaType> implements Media
 
 	@Override
 	public void setSchema(Schema schema) {
-		_setScalar("schema", schema, Schema.class);
+		_setScalar("schema", SchemaImpl.forAssignment(schema, refMgr), Schema.class);
 	}
 
 	// Example
@@ -189,8 +202,8 @@ public class MediaTypeImpl extends PropertiesOverlay<MediaType> implements Media
 	@Override
 	protected void _elaborateJson() {
 		super._elaborateJson();
-		_createScalar("schema", "schema", SchemaImpl.factory);
-		_createMap("examples", "examples", ExampleImpl.factory, "[a-zA-Z0-9\\._-]+");
+		_createScalar("schema", "schema", SchemaField.factory);
+		_createMap("examples", "examples", ExampleImpl.factory, null);
 		_createScalar("example", "example", ObjectOverlay.factory);
 		_createMap("encodingProperties", "encoding", EncodingPropertyImpl.factory, null);
 		_createMap("extensions", "", ObjectOverlay.factory, "x-.+");
