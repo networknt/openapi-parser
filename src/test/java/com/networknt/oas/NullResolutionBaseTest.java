@@ -13,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.networknt.jsonoverlay.JsonLoader;
+import com.networknt.jsonoverlay.Overlay;
 import com.networknt.oas.model.OpenApi3;
 
 class NullResolutionBaseTest {
@@ -59,7 +60,8 @@ class NullResolutionBaseTest {
 				Alias: {$ref: 'b.yaml#/Pet'}
 				Name: {type: integer, title: From A}
 				""");
-		Files.writeString(dir.resolve("b.yaml"), """
+		Path target = Files.writeString(dir.resolve("b.yaml"), """
+				Alias: {type: boolean}
 				Pet:
 				  type: object
 				  properties:
@@ -72,7 +74,16 @@ class NullResolutionBaseTest {
 				    Pet: {$ref: '%s#/Alias'}
 				""".formatted(alias.toUri());
 		for (OpenApi3 model : parseBoth(spec, validate)) {
-			var name = model.getSchema("Pet").getProperty("name");
+			var pet = model.getSchema("Pet");
+			var position = Overlay.of(pet).getPositionInfo().orElseThrow();
+			assertEquals("/Pet", position.getPointer().toString());
+			assertEquals(target.toUri().toURL().toString(), position.getDocumentUrl());
+			var type = Overlay.of(pet, "type", String.class).getPositionInfo().orElseThrow();
+			assertEquals("/Pet/type", type.getPointer().toString());
+			assertEquals(position.getDocumentUrl(), type.getDocumentUrl());
+			assertEquals(3, type.getLine());
+
+			var name = pet.getProperty("name");
 			assertEquals("From B", name.getTitle());
 			assertEquals("string", name.getType());
 		}
