@@ -135,9 +135,16 @@ public interface Schema extends IJsonOverlay<Schema>, IModelPart<OpenApi3, Schem
 	void removeEnum(int index);
 
 	// Type
+	/** Returns the scalar declaration, or null for an array or an absent type. */
 	String getType();
 
 	void setType(String type);
+
+	/** Returns the declared types in order, including a scalar as a singleton list. */
+	List<String> getTypes();
+
+	/** Writes an array even for a single type. A null list removes the declaration. */
+	void setTypes(List<String> types);
 
 	// AllOfSchema
 	List<Schema> getAllOfSchemas();

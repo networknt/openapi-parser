@@ -1,0 +1,114 @@
+package com.networknt.oas;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.networknt.jsonoverlay.Overlay;
+import com.networknt.oas.model.OpenApi3;
+import com.networknt.openapi.OpenApiHelper;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class SchemaTypeTest {
+	private final OpenApi3Parser parser = new OpenApi3Parser();
+
+	private OpenApi3 parse(String version, String type) throws Exception {
+		return parser.parse("""
+				openapi: %s
+				info: {title: Test, version: 1.0.0}
+				paths: {}
+				components:
+				  schemas:
+				    T: {type: %s}
+				""".formatted(version, type), null);
+	}
+
+	@Test
+	void petstoreAllowsNullableTag() throws Exception {
+		String spec = Files.readString(Path.of("src/test/resources/models/petstore.yaml"))
+				.replace("openapi: 3.0.0", "openapi: 3.1.0")
+				.replace("tag:\n          type: string", "tag:\n          type: [string, 'null']");
+		var model = new OpenApiHelper(spec).openApi3;
+		assertTrue(model.isValid(), () -> model.getValidationItems().toString());
+		assertEquals("[\"string\",\"null\"]", Overlay.of(model).toJson()
+				.at("/components/schemas/Pet/properties/tag/type").toString());
+	}
+
+	@Test
+	void roundTripsUnionAndChecksFormatAgainstEveryMember() throws Exception {
+		var model = parse("3.1.2", "[string, integer, 'null'], format: int64, default: 42");
+		assertTrue(model.getValidationItems().isEmpty(), () -> model.getValidationItems().toString());
+		var schema = model.getSchema("T");
+		assertNull(schema.getType());
+		assertEquals(List.of("string", "integer", "null"), schema.getTypes());
+		var copy = parser.parse(Overlay.of(model).toJson().toString(), null);
+		assertTrue(copy.isValid());
+		assertEquals(schema.getTypes(), copy.getSchema("T").getTypes());
+		assertFalse(parse("3.1.0", "[boolean, 'null'], format: int64").getValidationItems().isEmpty());
+	}
+
+	@Test
+	void replacesScalarAndArrayWithoutLeavingStaleValues() throws Exception {
+		var model = parse("3.1.0", "'null'");
+		var schema = model.getSchema("T");
+		assertTrue(model.isValid());
+		assertEquals("null", schema.getType());
+		assertEquals(List.of("null"), schema.getTypes());
+		schema.setTypes(List.of("boolean"));
+		model.validate();
+		assertTrue(model.isValid());
+		assertEquals("[\"boolean\"]", Overlay.of(schema).toJson().path("type").toString());
+		schema.setTypes(List.of("string", "string"));
+		model.validate();
+		assertFalse(model.isValid());
+		schema.setType("integer");
+		model.validate();
+		assertTrue(model.isValid());
+		assertEquals(List.of("integer"), schema.getTypes());
+		assertEquals("\"integer\"", Overlay.of(schema).toJson().path("type").toString());
+		schema.setTypes(null);
+		assertTrue(schema.getTypes().isEmpty());
+		assertFalse(Overlay.of(schema).toJson().has("type"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"[]", "[integer, integer]", "[string, null]", "[string, 1]", "[true]",
+			"[[string]]", "[unknown]", "null", "false", "{}", "unknown"})
+	void rejectsInvalidDeclarations(String type) throws Exception {
+		assertFalse(parse("3.1.0", type).isValid());
+	}
+
+	@Test
+	void validatesExternalSchemaUsingRootVersion(@TempDir Path dir) throws Exception {
+		var file = Files.writeString(dir.resolve("shared.yaml"), "Pet: {type: [integer, string]}");
+		String spec = """
+				openapi: 3.1.0
+				info: {title: Test, version: 1.0.0}
+				paths: {}
+				components:
+				  schemas:
+				    Alias: {$ref: '%s#/Pet'}
+				""".formatted(file.toUri());
+		var model = parser.parse(spec, null);
+		assertTrue(model.isValid());
+		assertEquals(List.of("integer", "string"), model.getSchema("Alias").getTypes());
+		assertFalse(parser.parse(spec.replace("3.1.0", "3.0.3"), null).isValid());
+	}
+
+	@Test
+	void retainsOpenApi30Rules() throws Exception {
+		var model = parse("3.0.3", "string, nullable: true");
+		assertTrue(model.isValid());
+		assertEquals("string", model.getSchema("T").getType());
+		assertTrue(model.getSchema("T").isNullable());
+		assertFalse(parse("3.0.3", "[string, 'null']").isValid());
+		assertFalse(parse("3.0.3", "'null'").isValid());
+		model.getSchema("T").setTypes(List.of("string"));
+		model.validate();
+		assertFalse(model.isValid());
+	}
+}

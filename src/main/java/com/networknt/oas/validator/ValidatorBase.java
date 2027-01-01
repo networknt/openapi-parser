@@ -336,6 +336,10 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 	}
 
 	public Overlay<String> validateFormatField(String name, boolean required, String type) {
+		return validateFormatForTypes(name, required, type == null ? List.of() : List.of(type));
+	}
+
+	protected Overlay<String> validateFormatForTypes(String name, boolean required, List<String> types) {
 		Overlay<String> field = validateStringField(name, required);
 		if (hasStringValue(field)) {
 			String normalType = null;
@@ -355,10 +359,8 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 			case "password":
 				normalType = "string";
 			}
-			if (normalType != null) {
-				if (type == null || !type.equals(normalType)) {
-					results.addWarning(msg(BaseValidationMessages.WrongTypeFormat, field, type, normalType), field);
-				}
+			if (normalType != null && !types.contains(normalType)) {
+				results.addWarning(msg(BaseValidationMessages.WrongTypeFormat, field, types, normalType), field);
 			}
 		}
 		return field;
@@ -409,7 +411,7 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 		}
 	}
 
-	private String getJsonValueType(Class<? extends JsonNode> node) {
+	protected String getJsonValueType(Class<? extends JsonNode> node) {
 		// Keep validation messages stable across Jackson's TextNode -> StringNode rename.
 		String type = node == StringNode.class ? "TextNode" : node.getSimpleName();
 		return type.endsWith("Node") ? type.substring(0, type.length() - 4) : type;
