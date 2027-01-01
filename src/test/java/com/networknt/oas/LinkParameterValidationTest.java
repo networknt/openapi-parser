@@ -77,4 +77,62 @@ class LinkParameterValidationTest {
 	private static String parameters(String location, String name) {
 		return location == null ? "[]" : "[{name: %s, in: %s, required: true, schema: {type: string}}]".formatted(name, location);
 	}
+
+	@ParameterizedTest
+	@CsvSource({"subscribe,true", "onChange,true", "nested,true", "doesNotExist,false"})
+	void resolvesExternalLinksThroughCallbacks(String operationId, boolean valid, @TempDir Path dir) throws Exception {
+		String spec = """
+				openapi: 3.0.0
+				info: {title: Test, version: 1.0.0}
+				paths:
+				  /register:
+				    post:
+				      operationId: subscribe
+				      responses:
+				        '200':
+				          description: OK
+				          links:
+				            Notify: {$ref: './common.yaml#/Link'}
+				      callbacks:
+				        changed:
+				          '{$request.query.callbackUrl}':
+				            post:
+				              operationId: onChange
+				              responses:
+				                '204': {description: Received}
+				              callbacks:
+				                first: {$ref: '#/components/callbacks/Shared'}
+				                second: {$ref: '#/components/callbacks/Shared'}
+				components:
+				  callbacks:
+				    Shared:
+				      '{$request.query.nextUrl}':
+				        parameters:
+				          - {name: id, in: query, schema: {type: string}}
+				        post:
+				          operationId: nested
+				          responses:
+				            '204': {description: Received}
+				          callbacks:
+				            again: {$ref: '#/components/callbacks/Shared'}
+				""";
+		String parameters = operationId.equals("nested") ? "{query.id: dog}" : "{}";
+		Files.writeString(dir.resolve("common.yaml"), """
+				Link:
+				  operationId: %s
+				  parameters: %s
+				""".formatted(operationId, parameters));
+		var base = dir.resolve("api.yaml").toUri().toURL();
+		var parser = new OpenApi3Parser();
+		var tree = new JsonLoader().loadString(null, spec);
+		for (var model : List.of(parser.parse(spec, base), parser.parse(tree, base))) {
+			var items = model.getValidationItems();
+			assertEquals(valid, model.isValid(), items::toString);
+			var errors = items.stream().filter(item -> item.getSeverity() == Severity.ERROR).toList();
+			assertEquals(valid ? 0 : 1, errors.size(), items::toString);
+			if (!valid) {
+				assertTrue(errors.getFirst().getMsg().contains("OperationId in Link"), items::toString);
+			}
+		}
+	}
 }
