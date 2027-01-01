@@ -24,6 +24,12 @@ import java.net.URL;
 
 public class OpenApiParser {
 
+	/**
+	 * Parses a JSON or YAML string with validation enabled. The resolution base may be null
+	 * for local fragments and absolute URLs. Relative references to other documents
+	 * require the URL of the source document as the base. With a null base, source
+	 * positions are unavailable for nodes in the in-memory document.
+	 */
 	public OpenApi<?> parse(String spec, URL resolutionBase) {
 		return parse(spec, resolutionBase, true);
 	}
@@ -72,6 +78,12 @@ public class OpenApiParser {
 		return parse(manager, validate);
 	}
 
+	/**
+	 * Parses a document tree with validation enabled. The resolution base may be null
+	 * for local fragments and absolute URLs. Relative references to other documents
+	 * require the URL of the source document as the base. With a null base, source
+	 * positions are unavailable for nodes in the in-memory document.
+	 */
 	public OpenApi<?> parse(JsonNode tree, URL resolutionBase) {
 		return parse(tree, resolutionBase, true);
 	}
@@ -89,6 +101,9 @@ public class OpenApiParser {
 		JsonNode tree;
 		try {
 			tree = manager.loadDoc();
+			if (tree == null) {
+				throw new OpenApiParserException("Spec document is empty");
+			}
 			if (isVersion3(tree)) {
 				OpenApi3 model = (OpenApi3) OpenApi3Impl.factory.create(tree, null, manager);
 				((OpenApi3Impl) model)._setCreatingRef(manager.getDocReference());
