@@ -43,7 +43,14 @@ final class SchemaField extends PropertiesOverlay<Schema> {
 	}
 
 	static JsonOverlay<?> unwrap(JsonOverlay<?> found) {
-		return found instanceof SchemaField field ? (SchemaImpl) field.value : found;
+		if (found instanceof SchemaField field) {
+			// An unresolved reference still has a site. A removed field does not.
+			if (field.value == null && Overlay.of(field).isPresent()) {
+				return field;
+			}
+			return (SchemaImpl) field.value;
+		}
+		return found;
 	}
 
 	@Override
