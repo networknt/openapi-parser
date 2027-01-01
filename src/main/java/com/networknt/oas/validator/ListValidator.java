@@ -27,6 +27,7 @@ public class ListValidator<T> extends ValidatorBase<List<T>> {
 	public void runValidations() {
 		if (itemValidator != null) {
 			ListOverlay<T> list = Overlay.getListOverlay(value);
+			ReferencesChecker.checkReferences(list, results);
 			for (int i = 0; i < list.size(); i++) {
 				itemValidator.validate(Overlay.of(list, i));
 			}

@@ -14,7 +14,8 @@ public abstract class ObjectValidatorBase<V> extends ValidatorBase<V> {
 
 	@Override
 	public void runValidations() {
-		if (value.isElaborated() && ValidationContext.visitIfUnvisited(value)) {
+		// Multiple Overlay wrappers can refer to the same underlying object.
+		if (value.isElaborated() && ValidationContext.visitIfUnvisited(value.getOverlay())) {
 			runObjectValidations();
 		}
 	}

@@ -194,6 +194,10 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 		@SuppressWarnings("unchecked")
 		PropertiesOverlay<V> propValue = (PropertiesOverlay<V>) value.get();
 		Overlay<F> field = Overlay.of(propValue, name, fieldClass);
+		// An unresolved reference has no value, so the usual presence check would skip it.
+		if (validator != null && value.isReference(name)) {
+			ReferencesChecker.checkReference(value.getReference(name), results, field);
+		}
 		checkJsonType(field, getAllowedJsonTypes(field), results);
 		checkMissing(field, required);
 		if (field != null && field.isPresent() && validator != null) {
