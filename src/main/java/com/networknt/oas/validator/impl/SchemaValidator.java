@@ -10,6 +10,7 @@
  *******************************************************************************/
 package com.networknt.oas.validator.impl;
 
+import com.networknt.jsonoverlay.Overlay;
 import com.networknt.oas.model.Discriminator;
 import com.networknt.oas.model.ExternalDocs;
 import com.networknt.oas.model.Schema;
@@ -83,7 +84,7 @@ public class SchemaValidator extends ObjectValidatorBase<Schema> {
 	private static final Pattern TYPE_31 = Pattern.compile(TYPE.pattern() + "|null");
 
 	private void validateType() {
-		var field = validateField(F_type, false, Object.class, null);
+		var field = Overlay.of(value.get(), F_type, Object.class);
 		boolean reference = value.isReference(F_type);
 		if (!reference && !field.isPresent()) {
 			return;
@@ -91,7 +92,13 @@ public class SchemaValidator extends ObjectValidatorBase<Schema> {
 		var model = ValidationContext.getModel(value);
 		String version = model == null ? null : model.getOpenApi();
 		boolean openApi31 = version != null && version.startsWith("3.1.");
-		Object type = reference ? null : field.get();
+		String allowed = openApi31 ? "Text, Array" : "Text";
+		if (reference) {
+			// A reference is an object at the declaration site, regardless of its target.
+			results.addError(msg(WrongTypeJson, "Object", allowed), field);
+			return;
+		}
+		Object type = field.get();
 		if (type instanceof String name) {
 			Pattern pattern = openApi31 ? TYPE_31 : TYPE;
 			if (!pattern.matcher(name).matches()) {
@@ -103,8 +110,8 @@ public class SchemaValidator extends ObjectValidatorBase<Schema> {
 				results.addError(msg(OpenApi3Messages.InvalidSchemaTypes, types), field);
 			}
 		} else {
-			var node = type == null ? field.getParsedJson() : field.toJson();
-			results.addError(msg(WrongTypeJson, getJsonValueType(node.getClass()), openApi31 ? "Text, Array" : "Text"), field);
+			String actual = type == null ? "Null" : getJsonValueType(field.toJson().getClass());
+			results.addError(msg(WrongTypeJson, actual, allowed), field);
 		}
 	}
 

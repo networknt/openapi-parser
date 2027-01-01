@@ -944,7 +944,7 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 		_createScalar("minProperties", "minProperties", IntegerOverlay.factory);
 		_createList("requiredFields", "required", StringOverlay.factory);
 		_createList("enums", "enum", ObjectOverlay.factory);
-		_createScalar(F_type, "type", ObjectOverlay.factory);
+		_createScalar(F_type, "type", SchemaTypeOverlay.factory);
 		_createList("allOfSchemas", "allOf", SchemaImpl.factory);
 		_createList("oneOfSchemas", "oneOf", SchemaImpl.factory);
 		_createList("anyOfSchemas", "anyOf", SchemaImpl.factory);

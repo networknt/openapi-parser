@@ -5,12 +5,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.networknt.jsonoverlay.Overlay;
 import com.networknt.oas.model.OpenApi3;
 import com.networknt.openapi.OpenApiHelper;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class SchemaTypeTest {
@@ -110,5 +112,53 @@ class SchemaTypeTest {
 		model.getSchema("T").setTypes(List.of("string"));
 		model.validate();
 		assertFalse(model.isValid());
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"3.0.3, '#/missing'", "3.0.3, '#/components/schemas/S/type'",
+			"3.1.0, '#/missing'", "3.1.0, '#/components/schemas/S/type'"
+	})
+	void rejectsReferenceAsType(String version, String ref) throws Exception {
+		var model = parser.parse("""
+				openapi: %s
+				info: {title: Test, version: 1.0.0}
+				paths: {}
+				components:
+				  schemas:
+				    S: {type: string}
+				    T: {type: {$ref: '%s'}}
+				""".formatted(version, ref), URI.create("https://example.invalid/spec.yaml").toURL());
+		assertFalse(model.isValid());
+		assertEquals(1, model.getValidationItems().size());
+		var error = model.getValidationItems().iterator().next();
+		assertTrue(error.getMsg().contains("Incorrect JSON value type"), error::getMsg);
+		assertEquals("/components/schemas/T/type", error.getPositionInfo().getPointer().toString());
+	}
+
+	@Test
+	void navigatesTypeMembersBeforeAndAfterEdits() throws Exception {
+		var model = parse("3.1.0", "[string, 'null']");
+		var root = Overlay.of(model);
+		String path = "/components/schemas/T/type";
+		var member = root.find(path + "/0");
+		assertNotNull(member);
+		assertEquals("string", Overlay.get(member));
+		assertEquals(path + "/0", Overlay.of(member).getPathFromRoot());
+		assertEquals("null", Overlay.get(root.find(path + "/1")));
+		assertEquals("[\"string\",\"null\"]", root.toJson().at(path).toString());
+		assertNull(root.find(path + "/2"));
+		assertNull(root.find(path + "/0/0"));
+		assertNull(root.find(path + "/-1"));
+		assertNull(root.find(path + "/01"));
+		var schema = model.getSchema("T");
+		schema.setType("boolean");
+		assertEquals("boolean", Overlay.get(root.find(path)));
+		assertNull(root.find(path + "/0"));
+		schema.setTypes(List.of("number"));
+		assertEquals("number", Overlay.get(root.find(path + "/0")));
+		assertNull(root.find(path + "/1"));
+		schema.setTypes(null);
+		assertNull(root.find(path + "/0"));
 	}
 }
