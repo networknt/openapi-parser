@@ -14,7 +14,15 @@ public abstract class ObjectValidatorBase<V> extends ValidatorBase<V> {
 
 	@Override
 	public void runValidations() {
-		if (value.isElaborated() && ValidationContext.visitIfUnvisited(value)) {
+		// Reference failures are reported at the use site. Validate the resolved object only once.
+		if (!value.isPresent()) {
+			return;
+		}
+		var target = value.getReferenceOverlay();
+		if (target != null) {
+			value = target;
+		}
+		if (value.isElaborated() && ValidationContext.visitIfUnvisited(value.getOverlay())) {
 			runObjectValidations();
 		}
 	}

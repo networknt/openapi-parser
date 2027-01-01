@@ -10,14 +10,23 @@
  *******************************************************************************/
 package com.networknt.oas.validator;
 
+import com.networknt.jsonoverlay.Overlay;
+import com.networknt.oas.model.OpenApi3;
+
 public class ValidationContext implements AutoCloseable {
 
 	static ThreadLocal<ValidationContext> threadInstance = new ThreadLocal<ValidationContext>();
 
+	private final OpenApi3 model;
 	private ValidationResults validationResults;
 	private VisitedObjectRegistry visitedObjectRegistry;
 
 	public ValidationContext() {
+		this(null);
+	}
+
+	private ValidationContext(OpenApi3 model) {
+		this.model = model;
 		ValidationContext context = threadInstance.get();
 		if (context != null) {
 			throw new IllegalStateException();
@@ -30,6 +39,23 @@ public class ValidationContext implements AutoCloseable {
 
 	public static ValidationContext open() {
 		return new ValidationContext();
+	}
+
+	/**
+	 * Opens a validation context for the root document on the current thread.
+	 * Use try-with-resources to close it after one validation pass. Contexts cannot be nested.
+	 */
+	public static ValidationContext open(OpenApi3 model) {
+		return new ValidationContext(model);
+	}
+
+	/**
+	 * Returns the active root document for validators visiting detached reference targets.
+	 * Without a root-bound context, falls back to the supplied overlay's model.
+	 */
+	public static OpenApi3 getModel(Overlay<?> value) {
+		ValidationContext context = get();
+		return context != null && context.model != null ? context.model : value.getModel();
 	}
 
 	public static ValidationContext get() {
