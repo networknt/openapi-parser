@@ -47,16 +47,23 @@ final class SchemaTypeOverlay extends PropertiesOverlay<Object> {
 			return null;
 		}
 		// Bind the index to this field so position and path lookups include /type.
-		// The scalar setter may have replaced the parsed array since the last lookup.
 		String key = Integer.toString(index);
 		var member = _getOverlay(key, Object.class);
 		if (member == null) {
 			member = _createScalar(key, key, ObjectOverlay.factory);
-		}
-		if (!Objects.equals(Overlay.get(member), types.get(index))) {
+			// The parsed array may have been replaced before the first lookup.
 			_setScalar(key, types.get(index), Object.class);
 		}
 		return member;
+	}
+
+	// Property readers can retain a member without ever looking up its pointer again.
+	synchronized void refreshMembers() {
+		List<?> types = value instanceof List<?> list ? list : List.of();
+		for (String key : Overlay.getPropertyNames(this)) {
+			int index = Integer.parseInt(key);
+			_setScalar(key, index < types.size() ? types.get(index) : null, Object.class);
+		}
 	}
 
 	@Override

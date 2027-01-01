@@ -30,6 +30,11 @@ Java `null` for arrays. Use `setType("string")` to write a scalar or
 single-element arrays intact. For OpenAPI 3.0, keep using a scalar type and
 `nullable: true`.
 
+Existing implementations of `Schema` inherit a scalar-based `getTypes()`.
+The default `setTypes(null)` clears the scalar. Override `setTypes` to store
+arrays. The default throws `UnsupportedOperationException` for non-null lists
+so a scalar-only implementation cannot silently discard array members.
+
 This support is limited to schema type declarations. Other OpenAPI 3.1
 features may still fail validation or be lost during serialization.
 
@@ -85,3 +90,17 @@ paths use string comparisons, while regex base paths use cached patterns.
 ### License
 
 The OpenAPI Parser is provided under the Eclipse Public License 1.0 following the parent [KaiZen OpenAPI Parser](https://github.com/RepreZen/KaiZen-OpenApi-Parser)
+
+### Building against JSON Overlay
+
+This branch uses `com.networknt:json-overlay:2.5.2-SNAPSHOT`. Older builds
+under the same coordinate can fail in `ReferenceManager.getDocReference()`
+when parsing in-memory documents without a base URL. The parser tests pass
+with [json-overlay 3fd9d2d](https://github.com/networknt/json-overlay/commit/3fd9d2dbc9ccb8a98850838a585e0c30cdf33261)
+on `2.x`.
+
+For a local build, run `mvn install` in the matching JSON Overlay checkout,
+then `mvn test` in this repository using the same local Maven repository.
+Before releasing the parser, verify that the matching JSON Overlay artifact
+is published and run `mvn -U test` with a fresh Maven repository so a locally
+installed snapshot cannot mask a stale remote artifact.

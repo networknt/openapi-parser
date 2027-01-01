@@ -4,11 +4,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.networknt.jsonoverlay.Overlay;
 import com.networknt.oas.model.OpenApi3;
+import com.networknt.oas.model.Schema;
 import com.networknt.openapi.OpenApiHelper;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -160,5 +164,48 @@ class SchemaTypeTest {
 		assertNull(root.find(path + "/1"));
 		schema.setTypes(null);
 		assertNull(root.find(path + "/0"));
+	}
+
+	@Test
+	void cachedTypeMembersTrackEditsWithoutPointerRefresh() throws Exception {
+		var model = parse("3.1.0", "[string, 'null']");
+		var schema = model.getSchema("T");
+		var type = Overlay.of(schema).find("/type");
+		var first = Overlay.of(type).find("/0");
+		var second = Overlay.of(type).find("/1");
+		schema.setTypes(List.of("boolean"));
+		assertEquals("boolean", Overlay.of(type, "0", Object.class).get());
+		assertEquals("boolean", Overlay.get(first));
+		assertNull(Overlay.get(second));
+		assertFalse(Overlay.of(second).isPresent());
+		schema.setType("integer");
+		assertNull(Overlay.of(type, "0", Object.class).get());
+		assertFalse(Overlay.of(first).isPresent());
+		schema.setTypes(List.of("number", "string"));
+		assertEquals("string", Overlay.get(second));
+		schema.setTypes(null);
+		assertNull(Overlay.get(first));
+		assertNull(Overlay.get(second));
+	}
+
+	@Test
+	void scalarOnlyImplementationsInheritTypeDefaults() {
+		var scalar = new AtomicReference<>("string");
+		Schema legacy = (Schema) Proxy.newProxyInstance(Schema.class.getClassLoader(), new Class<?>[]{Schema.class},
+				(proxy, method, args) -> {
+					if (method.isDefault()) {
+						return InvocationHandler.invokeDefault(proxy, method, args);
+					}
+					return switch (method.getName()) {
+						case "getType" -> scalar.get();
+						case "setType" -> scalar.getAndSet((String) args[0]);
+						default -> throw new AssertionError(method);
+					};
+				});
+		assertEquals(List.of("string"), legacy.getTypes());
+		assertThrows(UnsupportedOperationException.class, () -> legacy.setTypes(List.of("string", "null")));
+		assertEquals("string", legacy.getType());
+		legacy.setTypes(null);
+		assertTrue(legacy.getTypes().isEmpty());
 	}
 }
