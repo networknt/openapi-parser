@@ -22,19 +22,43 @@ public interface EncodingProperty extends IJsonOverlay<EncodingProperty>, IModel
 
 	void setContentType(String contentType);
 
-	// Header
+	/** Header Objects keyed by part header name. Unresolved references have null values. */
+	default Map<String, Header> getHeaderObjects() {
+		return Map.of();
+	}
+
+	/** Returns the resolved Header Object, or null for absent or unresolved entries. */
+	default Header getHeaderObject(String name) {
+		return getHeaderObjects().get(name);
+	}
+
+	/** Sets a Header Object. Legacy string-only implementations may not support this. */
+	default void setHeaderObject(String name, Header header) {
+		throw new UnsupportedOperationException("Header Objects are unsupported");
+	}
+
+	/** @deprecated Only for legacy scalar strings. Use {@link #getHeaderObjects()} for OpenAPI headers. */
+	@Deprecated
 	Map<String, String> getHeaders();
 
+	/** @deprecated Only for legacy scalar strings. Use {@link #getHeaderObjects()} for OpenAPI headers. */
+	@Deprecated
 	Map<String, String> getHeaders(boolean elaborate);
 
 	boolean hasHeaders();
 
 	boolean hasHeader(String name);
 
+	/** @deprecated Only for legacy scalar strings. Use {@link #getHeaderObject(String)} for OpenAPI headers. */
+	@Deprecated
 	String getHeader(String name);
 
+	/** @deprecated Only for legacy scalar strings. Use {@link #setHeaderObject(String, Header)} for OpenAPI headers. */
+	@Deprecated
 	void setHeaders(Map<String, String> headers);
 
+	/** @deprecated Only for legacy scalar strings. Use {@link #setHeaderObject(String, Header)} for OpenAPI headers. */
+	@Deprecated
 	void setHeader(String name, String header);
 
 	void removeHeader(String name);

@@ -1,0 +1,197 @@
+package com.networknt.oas;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.networknt.jsonoverlay.JsonLoader;
+import com.networknt.jsonoverlay.Overlay;
+import com.networknt.oas.model.EncodingProperty;
+import com.networknt.oas.model.OpenApi3;
+import com.networknt.oas.model.impl.HeaderImpl;
+import com.networknt.oas.validator.ValidationResults.Severity;
+
+class EncodingHeaderTest {
+	private static final String SPEC = """
+			openapi: 3.0.0
+			info: {title: Test, version: 1.0.0}
+			paths: {}
+			components:
+			  requestBodies:
+			    Upload:
+			      content:
+			        multipart/form-data:
+			          schema:
+			            type: object
+			            properties:
+			              part: {type: string}
+			          encoding:
+			            part:
+			              headers:
+			                X-Check: %s
+			""";
+	private static final String POINTER =
+			"/components/requestBodies/Upload/content/multipart~1form-data/encoding/part/headers/X-Check";
+	private final OpenApi3Parser parser = new OpenApi3Parser();
+
+	private EncodingProperty encoding(OpenApi3 model) {
+		return model.getRequestBody("Upload").getContentMediaType("multipart/form-data").getEncodingProperty("part");
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void reportsMissingReferences(boolean nested, @TempDir Path dir) throws Exception {
+		String ref = "{$ref: '#/missing'}";
+		String spec = SPEC.formatted(nested ? "{schema: " + ref + "}" : ref);
+		var base = dir.resolve("api.yaml").toUri().toURL();
+		var tree = new JsonLoader().loadString(null, spec);
+		for (var model : List.of(parser.parse(spec, null), parser.parse(tree, null))) {
+			assertFalse(model.isValid());
+			assertEquals(1, model.getValidationItems().size());
+		}
+		var model = parser.parse(spec, base);
+		var errors = model.getValidationItems().stream().filter(i -> i.getSeverity() == Severity.ERROR).toList();
+		assertEquals(1, errors.size(), errors::toString);
+		var error = errors.getFirst();
+		assertTrue(error.getMsg().contains("#/missing"), error::getMsg);
+		assertEquals(base.toString(), error.getPositionInfo().getDocumentUrl());
+		assertEquals(POINTER + (nested ? "/schema" : ""), error.getPositionInfo().getPointer().toString());
+		assertEquals(16, error.getPositionInfo().getLine());
+	}
+
+	@Test
+	void preservesInlineHeader() {
+		var model = parser.parse(SPEC.formatted("{schema: {type: string}}"), null);
+		assertTrue(model.isValid());
+		assertEquals("string", Overlay.of(model).toJson().at(POINTER + "/schema/type").asText());
+	}
+
+	@Test
+	void validatesSharedExternalHeaderOnce(@TempDir Path dir) throws Exception {
+		var file = Files.writeString(dir.resolve("common.yaml"), "Check:\n  schema: {$ref: '#/missing'}\n");
+		String ref = "{$ref: './common.yaml#/Check'}";
+		String spec = SPEC.formatted(ref + "\n                X-Other: " + ref);
+		var base = dir.resolve("api.yaml").toUri().toURL();
+		var tree = new JsonLoader().loadString(null, spec);
+		for (var model : List.of(parser.parse(spec, base), parser.parse(tree, base))) {
+			assertFalse(model.isValid());
+			var items = model.getValidationItems();
+			assertEquals(1, items.size(), items::toString);
+			var position = items.iterator().next().getPositionInfo();
+			assertEquals(file.toUri().toURL().toString(), position.getDocumentUrl());
+			assertEquals("/Check/schema", position.getPointer().toString());
+			assertEquals(2, position.getLine());
+			assertEquals("./common.yaml#/Check", Overlay.of(model).toJson().at(POINTER + "/$ref").asText());
+		}
+	}
+
+	@Test
+	void resolvesHeaderAndSchemaAndKeepsBothReferences() throws Exception {
+		String spec = SPEC.formatted("{$ref: '#/components/headers/Check'}") + """
+				  headers:
+				    Check:
+				      schema: {$ref: '#/components/schemas/Flag'}
+				  schemas:
+				    Flag: {type: boolean}
+				""";
+		var tree = new JsonLoader().loadString(null, spec);
+		for (var model : List.of(parser.parse(spec, null), parser.parse(tree, null))) {
+			assertTrue(model.isValid());
+			var part = encoding(model);
+			assertTrue(part.hasHeaders());
+			assertTrue(part.hasHeader("X-Check"));
+			assertSame(model.getHeader("Check"), part.getHeaderObject("X-Check"));
+			assertEquals("boolean", part.getHeaderObjects().get("X-Check").getSchema().getType());
+			var json = Overlay.of(model).toJson();
+			assertEquals(tree.at(POINTER), json.at(POINTER));
+			assertEquals(tree.at("/components/headers/Check"), json.at("/components/headers/Check"));
+			assertTrue(parser.parse(json, null).isValid());
+		}
+	}
+
+	@Test
+	void copyingAComponentDoesNotMoveOrChangeIt() {
+		String spec = SPEC.formatted("{description: original}") + """
+				  headers:
+				    Check: {description: shared}
+				""";
+		var model = parser.parse(spec, null);
+		var part = encoding(model);
+		part.setHeaderObject("X-Check", model.getHeader("Check"));
+		part.getHeaderObject("X-Check").setDescription("local");
+		assertEquals("shared", model.getHeader("Check").getDescription());
+		assertEquals("/components/headers/Check", Overlay.of(model.getHeader("Check")).getPathFromRoot());
+		assertEquals("local", Overlay.of(model).toJson().at(POINTER + "/description").asText());
+	}
+
+	@Test
+	void validatesAfterReplacingAnUnresolvedHeader() {
+		var model = parser.parse(SPEC.formatted("{$ref: '#/missing'}"), null, false);
+		var part = encoding(model);
+		assertNull(part.getHeaderObject("X-Check"));
+		var header = HeaderImpl.create(part);
+		header.setDescription("ok");
+		part.setHeaderObject("X-Check", header);
+		model.validate();
+		assertTrue(model.isValid());
+		part.getHeaderObject("X-Check").setDescription("updated");
+		assertEquals("updated", Overlay.of(model).toJson().at(POINTER + "/description").asText());
+		part.removeHeader("X-Check");
+		assertFalse(part.hasHeader("X-Check"));
+	}
+
+	@Test
+	@SuppressWarnings("deprecation")
+	void retainsLegacyStringsWithoutExposingObjectsAsStrings() {
+		var model = parser.parse(SPEC.formatted("legacy"), null);
+		assertFalse(model.isValid());
+		var part = encoding(model);
+		assertEquals("legacy", part.getHeader("X-Check"));
+		assertEquals("legacy", Overlay.of(model).toJson().at(POINTER).asText());
+		part.setHeaders(Map.of("X-A", "one"));
+		part.setHeader("X-B", "two");
+		assertEquals(Map.of("X-A", "one", "X-B", "two"), part.getHeaders(false));
+		assertEquals("two", Overlay.of(part).toJson().at("/headers/X-B").asText());
+		var typed = encoding(parser.parse(SPEC.formatted("{schema: {type: string}}"), null));
+		assertNull(typed.getHeaders().get("X-Check"));
+		assertNull(typed.getHeader("X-Check"));
+	}
+
+	@Test
+	void resolvesExternalHeaderAgainstItsOwnDocument(@TempDir Path dir) throws Exception {
+		Files.writeString(dir.resolve("common.yaml"), """
+				Check:
+				  schema: {$ref: '#/Count'}
+				Count: {type: integer}
+				""");
+		var base = dir.resolve("api.yaml").toUri().toURL();
+		var model = parser.parse(SPEC.formatted("{$ref: './common.yaml#/Check'}"), base);
+		assertTrue(model.isValid());
+		var part = encoding(model);
+		assertEquals("integer", part.getHeaderObject("X-Check").getSchema().getType());
+		assertEquals("./common.yaml#/Check", Overlay.of(model).toJson().at(POINTER + "/$ref").asText());
+	}
+
+	@Test
+	void rejectsExternalScalarInsteadOfHeader(@TempDir Path dir) throws Exception {
+		var file = Files.writeString(dir.resolve("common.yaml"), "Check: invalid\n");
+		var base = dir.resolve("api.yaml").toUri().toURL();
+		var model = parser.parse(SPEC.formatted("{$ref: './common.yaml#/Check'}"), base);
+		assertFalse(model.isValid());
+		var position = model.getValidationItems().iterator().next().getPositionInfo();
+		assertEquals(file.toUri().toURL().toString(), position.getDocumentUrl());
+		assertEquals("/Check", position.getPointer().toString());
+	}
+}

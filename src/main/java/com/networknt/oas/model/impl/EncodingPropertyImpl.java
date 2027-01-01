@@ -14,6 +14,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.networknt.jsonoverlay.*;
 import com.networknt.oas.model.EncodingProperty;
 import com.networknt.oas.model.OpenApi3;
+import com.networknt.oas.model.Header;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 
@@ -40,43 +43,80 @@ public class EncodingPropertyImpl extends PropertiesOverlay<EncodingProperty> im
 
 	// Header
 	@Override
-	public Map<String, String> getHeaders() {
-		return _getMap("headers", String.class);
+	public Map<String, Header> getHeaderObjects() {
+		return _getMap(F_headers, Header.class);
 	}
 
 	@Override
-	public Map<String, String> getHeaders(boolean elaborate) {
-		return _getMap("headers", elaborate, String.class);
+	public void setHeaderObject(String name, Header header) {
+		if (header == null) {
+			removeHeader(name);
+			return;
+		}
+		// Do not move a header out of another part or a components map.
+		if (Overlay.of(header).getParent() != null || Overlay.of(header).getOverlay()._getCreatingRef() != null) {
+			header = Overlay.of(HeaderImpl.encodingFactory.create(Overlay.of(header).toJson(), null, refMgr)).get();
+		}
+		_set(F_headers, name, header, Header.class);
 	}
 
 	@Override
 	public boolean hasHeaders() {
-		return _isPresent("headers");
+		return _isPresent(F_headers) || !getHeaderObjects().isEmpty();
 	}
 
 	@Override
 	public boolean hasHeader(String name) {
-		return _getMap("headers", String.class).containsKey(name);
-	}
-
-	@Override
-	public String getHeader(String name) {
-		return _get("headers", name, String.class);
-	}
-
-	@Override
-	public void setHeaders(Map<String, String> headers) {
-		_setMap("headers", headers, String.class);
-	}
-
-	@Override
-	public void setHeader(String name, String header) {
-		_set("headers", name, header, String.class);
+		return getHeaderObjects().containsKey(name);
 	}
 
 	@Override
 	public void removeHeader(String name) {
-		_remove("headers", name, String.class);
+		_remove(F_headers, name, Header.class);
+	}
+
+	// The original API returned null for object-valued entries. Keep its string view type safe.
+	@Deprecated
+	@Override
+	public Map<String, String> getHeaders() {
+		return getHeaders(true);
+	}
+
+	@Deprecated
+	@Override
+	public Map<String, String> getHeaders(boolean elaborate) {
+		Map<String, String> strings = new LinkedHashMap<>();
+		_getMap(F_headers, elaborate, Header.class).forEach((key, header) -> strings.put(key, scalar(header)));
+		return strings;
+	}
+
+	private static String scalar(Header header) {
+		JsonNode node = header == null ? null : Overlay.of(header).getParsedJson();
+		return node != null && node.isTextual() ? node.textValue() : null;
+	}
+
+	@Deprecated
+	@Override
+	public String getHeader(String name) {
+		return scalar(getHeaderObject(name));
+	}
+
+	@Deprecated
+	@Override
+	public void setHeaders(Map<String, String> headers) {
+		List.copyOf(getHeaderObjects().keySet()).forEach(this::removeHeader);
+		headers.forEach(this::setHeader);
+	}
+
+	@Deprecated
+	@Override
+	public void setHeader(String name, String header) {
+		if (header == null) {
+			removeHeader(name);
+		} else {
+			var scalar = HeaderImpl.encodingFactory.create(_jsonScalar(header), null, refMgr);
+			setHeaderObject(name, Overlay.of(scalar).get());
+		}
 	}
 
 	// Style
@@ -181,7 +221,7 @@ public class EncodingPropertyImpl extends PropertiesOverlay<EncodingProperty> im
 	protected void _elaborateJson() {
 		super._elaborateJson();
 		_createScalar("contentType", "contentType", StringOverlay.factory);
-		_createMap("headers", "headers", StringOverlay.factory, null);
+		_createMap(F_headers, F_headers, HeaderImpl.encodingFactory, null);
 		_createScalar("style", "style", StringOverlay.factory);
 		_createScalar("explode", "explode", BooleanOverlay.factory);
 		_createScalar("allowReserved", "allowReserved", BooleanOverlay.factory);

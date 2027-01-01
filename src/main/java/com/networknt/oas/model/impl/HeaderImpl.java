@@ -331,7 +331,9 @@ public class HeaderImpl extends PropertiesOverlay<Header> implements Header {
 		_createMap("extensions", "", ObjectOverlay.factory, "x-.+");
 	}
 
-	public static OverlayFactory<Header> factory = new OverlayFactory<Header>() {
+	public static OverlayFactory<Header> factory = new HeaderFactory();
+
+	private static class HeaderFactory extends OverlayFactory<Header> {
 
 		@Override
 		protected Class<? extends JsonOverlay<? super Header>> getOverlayClass() {
@@ -359,6 +361,31 @@ public class HeaderImpl extends PropertiesOverlay<Header> implements Header {
 		@Override
 		protected boolean isExtendedType() {
 			return false;
+		}
+	}
+
+	static final OverlayFactory<Header> encodingFactory = new HeaderFactory() {
+		@Override
+		public JsonOverlay<Header> create(Header header, JsonOverlay<?> parent, ReferenceManager refMgr) {
+			// Attach the prepared entry directly. Copying a Header by value recursively
+			// elaborates the absent children of its recursive Schema fields.
+			HeaderImpl entry = (HeaderImpl) header;
+			entry._setParent(parent);
+			return entry;
+		}
+
+		@Override
+		public JsonOverlay<Header> _create(JsonNode json, JsonOverlay<?> parent, ReferenceManager refMgr) {
+			if (json.isTextual()) {
+				// Accept legacy string input for round trips, but still validate it as a Header.
+				return new HeaderImpl(json, parent, refMgr) {
+					@Override
+					protected JsonNode _toJsonInternal(SerializationOptions options) {
+						return json;
+					}
+				};
+			}
+			return super._create(json, parent, refMgr);
 		}
 	};
 
