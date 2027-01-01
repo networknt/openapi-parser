@@ -1,0 +1,155 @@
+package com.networknt.oas;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.net.URI;
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.networknt.jsonoverlay.JsonLoader;
+import com.networknt.oas.model.OpenApi3;
+import com.networknt.oas.validator.ValidationResults.Severity;
+import com.networknt.oas.validator.ValidationResults.ValidationItem;
+
+class ReferenceValidationTest {
+	private static final String SPEC = """
+			openapi: 3.0.0
+			info: {title: Test, version: 1.0.0}
+			paths: {}
+			components:
+			  schemas:
+			""";
+	private final OpenApi3Parser parser = new OpenApi3Parser();
+
+	private static List<ValidationItem> errors(OpenApi3 model) {
+		return model.getValidationItems().stream().filter(item -> item.getSeverity() == Severity.ERROR).toList();
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"./other.yaml#/Thing,base URL",
+			"'#/components/schemas/Missing',not present",
+			"'#bad',Invalid JSON pointer",
+			"'#/components/schemas/Alias',reference cycle",
+			"'#/bad%2',Malformed escape",
+			"'#/%FF',UTF-8"
+	})
+	void reportsResolutionFailure(String ref, String reason) throws Exception {
+		String spec = SPEC + "    Alias: {$ref: '" + ref + "'}\n";
+		var tree = new JsonLoader().loadString(null, spec);
+		for (OpenApi3 model : List.of(parser.parse(spec, null), parser.parse(tree, null))) {
+			assertFalse(model.isValid(), ref);
+			assertNull(model.getSchema("Alias"));
+			var errors = errors(model);
+			assertEquals(1, errors.size(), errors::toString);
+			String message = errors.getFirst().getMsg();
+			assertTrue(message.contains(ref), message);
+			assertTrue(message.contains(reason), message);
+		}
+	}
+
+	@Test
+	void missingBaseDoesNotLoadAnExternalDocument() throws Exception {
+		var loader = new JsonLoader() {
+			@Override
+			public JsonNode load(URL url) {
+				throw new AssertionError("Unexpected document load: " + url);
+			}
+		};
+		var tree = loader.loadString(null, SPEC + "    Alias: {$ref: './other.yaml#/Thing'}\n");
+		var model = (OpenApi3) parser.parse(tree, null, true, loader);
+		assertTrue(errors(model).getFirst().getMsg().contains("base URL"));
+	}
+
+	@Test
+	void reportsTheReferenceSiteWithItsSourcePosition() throws Exception {
+		var url = URI.create("https://example.invalid/spec.yaml").toURL();
+		var model = parser.parse(SPEC + "    Alias: {$ref: '#/missing'}\n", url);
+		var position = errors(model).getFirst().getPositionInfo();
+		assertEquals(url.toString(), position.getDocumentUrl());
+		assertEquals("/components/schemas/Alias", position.getPointer().toString());
+		assertEquals(6, position.getLine());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"properties: {child: {$ref: '#/missing'}}", "allOf: [{$ref: '#/missing'}]",
+			"items: {$ref: '#/missing'}", "additionalProperties: {$ref: '#/missing'}"})
+	void checksNestedSchemas(String field) {
+		var model = parser.parse(SPEC + "    Parent:\n      " + field + "\n", null);
+		assertFalse(model.isValid());
+		assertEquals(1, errors(model).size());
+		assertTrue(errors(model).getFirst().getMsg().contains("#/missing"));
+	}
+
+	@Test
+	void reportsMissingMediaTypeSchemaWithoutDereferencingIt() {
+		var model = parser.parse(SPEC + """
+				    {}
+				  responses:
+				    Response:
+				      description: OK
+				      content:
+				        application/json:
+				          schema: {$ref: '#/missing'}
+				""", null);
+		assertEquals(1, errors(model).size());
+		assertTrue(errors(model).getFirst().getMsg().contains("#/missing"));
+	}
+
+	@Test
+	void reportsOneErrorAtTheSharedExternalSchema(@TempDir Path dir) throws Exception {
+		var file = Files.writeString(dir.resolve("shared.yaml"), """
+				Pet:
+				  type: object
+				  properties:
+				    name: {$ref: '#/Missing'}
+				""");
+		var model = parser.parse(SPEC + """
+				    A: {$ref: '%1$s#/Pet'}
+				    B: {$ref: '%1$s#/Pet'}
+				""".formatted(file.toUri()), null);
+		assertEquals(1, errors(model).size());
+		var error = errors(model).getFirst();
+		assertTrue(error.getMsg().contains("#/Missing"));
+		assertEquals(file.toUri().toURL().toString(), error.getPositionInfo().getDocumentUrl());
+		assertEquals("/Pet/properties/name", error.getPositionInfo().getPointer().toString());
+	}
+
+	@Test
+	void acceptsRecursiveSchemaWithConcreteTarget() {
+		var model = parser.parse(SPEC + """
+				    Node:
+				      type: object
+				      additionalProperties: false
+				      properties:
+				        next: {$ref: '#/components/schemas/Node'}
+				""", null);
+		assertTrue(model.isValid(), () -> errors(model).toString());
+		assertSame(model.getSchema("Node"), model.getSchema("Node").getProperty("next"));
+	}
+
+	@Test
+	void validationCanBeDeferredUntilAfterEditing() throws Exception {
+		String spec = SPEC + "    Alias: {$ref: './other.yaml#/Thing'}\n";
+		var tree = new JsonLoader().loadString(null, spec);
+		for (var model : List.of(parser.parse(spec, null, false), parser.parse(tree, null, false))) {
+			assertNull(model.getSchema("Alias"));
+			// isValid() runs validation lazily if parsing did not already cache the result.
+			model.removeSchema("Alias");
+			assertTrue(model.isValid(), () -> errors(model).toString());
+		}
+	}
+}

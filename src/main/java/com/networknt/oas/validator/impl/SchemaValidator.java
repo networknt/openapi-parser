@@ -23,6 +23,19 @@ import static com.networknt.oas.validator.msg.Messages.msg;
 public class SchemaValidator extends ObjectValidatorBase<Schema> {
 
 	@Override
+	public void runValidations() {
+		// Validate the concrete schema even when it is reachable only through an external reference.
+		if (!value.isPresent()) {
+			return;
+		}
+		var target = value.getReferenceOverlay();
+		if (target != null) {
+			value = target;
+		}
+		super.runValidations();
+	}
+
+	@Override
 	public void runObjectValidations() {
 		Schema schema = (Schema) value.getOverlay();
 		validateStringField(F_title, false);
@@ -54,6 +67,9 @@ public class SchemaValidator extends ObjectValidatorBase<Schema> {
 			validateField(F_notSchema, false, Schema.class, schemaValidator);
 			validateField(F_itemsSchema, false, Schema.class, schemaValidator);
 			validateMapField(F_properties, false, false, Schema.class, schemaValidator);
+			if (schema.getAdditionalProperties() == null) {
+				validateField(F_additionalPropertiesSchema, false, Schema.class, schemaValidator);
+			}
 		}
 		validateFormatField(F_format, false, schema.getType());
 		validateField(F_defaultValue, false, Object.class, null, field -> checkDefault(field, schema.getType()));

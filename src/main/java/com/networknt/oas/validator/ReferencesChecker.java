@@ -12,6 +12,9 @@ package com.networknt.oas.validator;
 
 import com.networknt.jsonoverlay.*;
 
+import java.net.URISyntaxException;
+import java.nio.charset.CharacterCodingException;
+
 import static com.networknt.oas.validator.BaseValidationMessages.BadRef;
 import static com.networknt.oas.validator.msg.Messages.msg;
 
@@ -48,7 +51,14 @@ public class ReferencesChecker {
 
 	public static void checkReference(Reference ref, ValidationResults results, Overlay<?> context) {
 		if (ref.isInvalid()) {
-			results.addError(msg(BadRef, ref.getRefString(), ref.getInvalidReason()), context);
+			ResolutionException failure = ref.getInvalidReason();
+			String reason = failure.getMessage();
+			if (failure.getCause() instanceof URISyntaxException syntax) {
+				reason = syntax.getReason();
+			} else if (failure.getCause() instanceof CharacterCodingException) {
+				reason = "Invalid UTF-8 in URI fragment";
+			}
+			results.addError(msg(BadRef, ref.getRefString(), reason), context);
 		}
 	}
 }
