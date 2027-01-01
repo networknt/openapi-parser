@@ -27,6 +27,7 @@ public class MapValidator<T> extends ValidatorBase<Map<String, T>> {
 	public void runValidations() {
 		MapOverlay<T> mapOverlay = Overlay.getMapOverlay(value);
 		if (valueValidator != null) {
+			ReferencesChecker.checkReferences(mapOverlay, results);
 			for (String key : mapOverlay.keySet()) {
 				valueValidator.validate(Overlay.of(mapOverlay, key));
 			}

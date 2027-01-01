@@ -54,6 +54,9 @@ public class SchemaValidator extends ObjectValidatorBase<Schema> {
 			validateField(F_notSchema, false, Schema.class, schemaValidator);
 			validateField(F_itemsSchema, false, Schema.class, schemaValidator);
 			validateMapField(F_properties, false, false, Schema.class, schemaValidator);
+			if (schema.getAdditionalProperties() == null) {
+				validateField(F_additionalPropertiesSchema, false, Schema.class, schemaValidator);
+			}
 		}
 		validateFormatField(F_format, false, schema.getType());
 		validateField(F_defaultValue, false, Object.class, null, field -> checkDefault(field, schema.getType()));

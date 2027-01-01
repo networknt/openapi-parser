@@ -39,7 +39,7 @@ public class OpenApi3Impl extends PropertiesOverlay<OpenApi3> implements OpenApi
 
 	@Override
 	public void validate() {
-		try (ValidationContext context = ValidationContext.open()) {
+		try (ValidationContext context = ValidationContext.open(this)) {
 			validationResults = ValidationContext.getValidationResults();
 			new OpenApi3Validator().validate(Overlay.of(this));
 		}

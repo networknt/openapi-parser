@@ -22,8 +22,8 @@ public enum OpenApi3Messages implements Messages {
 	OpIdAndOpRefInLink("Link may not contain both 'operationRef' and 'operationId' properties"), //
 	OpIdNotFound("OperationId in Link does not identify an operation in the containing model"), //
 	OpPathNotFound("Relative OperationRef in Link does not identify a GET operation in the containing model"), //
-	BadLinkParam("Link parameter does not appear in linked operation"), //
-	AmbigLinkParam("Link parameter name appears more than once in linked operation"), //
+	BadLinkParam("Link parameter '%1' does not appear in operation '%2'"), //
+	AmbigLinkParam("Link parameter '%1' is ambiguous in operation '%2'. Qualify it with its location"), //
 	OperationRefUnSupp("Link.operationRef is not yet supported"), //
 	EncPropNotSchemaProp("Encoding property '%1' does not name a schema property for the media type"), //
 	MissingPathTplt("No template for path parameter '%1' in path string"), //
