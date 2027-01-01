@@ -1,6 +1,7 @@
 package com.networknt.oas;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -75,6 +76,25 @@ class NullResolutionBaseTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = { true, false })
+	void malformedUtf8CannotSelectTheReplacementCharacter(boolean validate) throws Exception {
+		String spec = SPEC + """
+				components:
+				  schemas:
+				    Pet:
+				      type: object
+				      properties:
+				        '\uFFFD': {type: string, title: Replacement}
+				    Valid: {$ref: '#/components/schemas/Pet/properties/%EF%BF%BD'}
+				    Invalid: {$ref: '#/components/schemas/Pet/properties/%FF'}
+				""";
+		for (OpenApi3 model : parseBoth(spec, validate)) {
+			assertEquals("Replacement", model.getSchema("Valid").getTitle());
+			assertNull(model.getSchema("Invalid"));
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
 	void nestedReferenceUsesFinalDocument(boolean validate, @TempDir Path dir) throws Exception {
 		Path alias = Files.writeString(dir.resolve("a.yaml"), """
 				Alias: {$ref: 'b.yaml#/Pet'}
@@ -106,6 +126,11 @@ class NullResolutionBaseTest {
 			var name = pet.getProperty("name");
 			assertEquals("From B", name.getTitle());
 			assertEquals("string", name.getType());
+
+			var serialized = Overlay.of(model).toJson();
+			assertEquals(alias.toUri() + "#/Alias", serialized.at("/components/schemas/Pet/$ref").asString());
+			var roundTrip = parser.parse(serialized, null, validate);
+			assertEquals("From B", roundTrip.getSchema("Pet").getProperty("name").getTitle());
 		}
 	}
 
