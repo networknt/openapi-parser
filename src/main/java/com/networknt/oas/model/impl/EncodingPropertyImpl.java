@@ -70,7 +70,7 @@ public class EncodingPropertyImpl extends PropertiesOverlay<EncodingProperty> im
 		} else {
 			// Rebuild inline entries so fields edited through previously absent
 			// overlays (e.g. getSchema().setType(...)) are present for validation.
-			JsonNode json = source.toJson();
+			JsonNode json = ((HeaderImpl) header).copyFor(refMgr);
 			setHeaderEntry(name, json.isMissingNode() ? _jsonObject() : json);
 		}
 	}

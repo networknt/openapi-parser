@@ -252,7 +252,9 @@ class EncodingHeaderTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"{schema: {}}", "{description: optional, schema: {}}", "{}"})
+	@ValueSource(strings = {"{schema: {}}", "{description: optional, schema: {}}", "{}",
+			"{schema: {type: array, items: {}}}", "{schema: {properties: {p: {}}}}", "{schema: {allOf: [{}]}}",
+			"{content: {application/json: {schema: {}}}}"})
 	void preservesEmptyHeaderObjects(String input) throws Exception {
 		var tree = new JsonLoader().loadString(null, SPEC.formatted(input));
 		var model = parser.parse(tree, null);
@@ -310,5 +312,113 @@ class EncodingHeaderTest {
 		var reparsed = parser.parse(Overlay.of(model).toJson(), base);
 		assertTrue(reparsed.isValid());
 		assertEquals("integer", encoding(reparsed).getHeaderObject("X-Check").getSchema().getType());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void copiesInlineLocalReferencesWithoutRebinding(boolean withBase, @TempDir Path dir) throws Exception {
+		var sourceBase = withBase ? dir.resolve("source.yaml").toUri().toURL() : null;
+		var destBase = withBase ? dir.resolve("dest.yaml").toUri().toURL() : null;
+		String schemas = "  schemas:\n    Count: {type: %s}\n";
+		String ref = "{$ref: '#/components/schemas/Count'}";
+		var source = parser.parse(SPEC.formatted("{schema: " + ref + "}") + schemas.formatted("integer"), sourceBase);
+		var dest = parser.parse(SPEC.formatted("{}") + schemas.formatted("string"), destBase);
+		encoding(dest).setHeaderObject("X-Copy", encoding(source).getHeaderObject("X-Check"));
+		dest.validate();
+		for (var model : List.of(dest, parser.parse(Overlay.of(dest).toJson(), destBase))) {
+			assertTrue(model.isValid());
+			assertEquals("integer", encoding(model).getHeaderObject("X-Copy").getSchema().getType());
+			assertEquals("string", model.getSchema("Count").getType());
+		}
+		assertEquals("#/components/schemas/Count", Overlay.of(source).toJson().at(POINTER + "/schema/$ref").asText());
+	}
+
+	@Test
+	void rebasesRelativeSchemaInInlineHeader(@TempDir Path dir) throws Exception {
+		var other = Files.createDirectory(dir.resolve("other"));
+		Files.writeString(dir.resolve("types.yaml"), "Count: {type: integer}");
+		Files.writeString(other.resolve("types.yaml"), "Count: {type: boolean}");
+		var base = other.resolve("api.yaml").toUri().toURL();
+		var source = parser.parse(SPEC.formatted("{schema: {$ref: './types.yaml#/Count'}}"),
+				dir.resolve("api.yaml").toUri().toURL());
+		var dest = parser.parse(SPEC.formatted("{}"), base);
+		encoding(dest).setHeaderObject("X-Copy", encoding(source).getHeaderObject("X-Check"));
+		dest.validate();
+		for (var model : List.of(dest, parser.parse(Overlay.of(dest).toJson(), base))) {
+			assertTrue(model.isValid());
+			assertEquals("integer", encoding(model).getHeaderObject("X-Copy").getSchema().getType());
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void validatesSchemaAddedAfterAttachment(boolean newHeader) {
+		var model = parser.parse(SPEC.formatted("{description: parsed}"), null);
+		var part = encoding(model);
+		if (newHeader) {
+			var header = HeaderImpl.create(part);
+			header.setDescription("new");
+			part.setHeaderObject("X-Check", header);
+		}
+		var schema = part.getHeaderObject("X-Check").getSchema();
+		assertFalse(Overlay.of(model).toJson().at(POINTER).has("schema"));
+		schema.setType("invalid");
+		model.validate();
+		assertFalse(model.isValid());
+		assertEquals(1, model.getValidationItems().size());
+		assertFalse(parser.parse(Overlay.of(model).toJson(), null).isValid());
+		schema.setType("string");
+		model.validate();
+		assertTrue(model.isValid());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"Bad", "Missing"})
+	void distinguishesSharedInvalidTargetsFromMissingSites(String key, @TempDir Path dir) throws Exception {
+		Files.writeString(dir.resolve("common.yaml"), "Bad: broken");
+		String ref = "{$ref: './common.yaml#/" + key + "'}";
+		String spec = SPEC.formatted(ref + "\n                X-Other: " + ref);
+		var model = parser.parse(spec, dir.resolve("api.yaml").toUri().toURL());
+		assertFalse(model.isValid());
+		assertEquals(key.equals("Bad") ? 1 : 2, model.getValidationItems().size());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"Missing", "Recursive"})
+	void rejectsUnsafeLocalCopiesBeforeChangingTheDestination(String key) {
+		var source = parser.parse(SPEC.formatted("{schema: {$ref: '#/components/schemas/" + key + "'}}") + """
+				  schemas:
+				    Recursive:
+				      properties:
+				        again: {$ref: '#/components/schemas/Recursive'}
+				""", null);
+		var dest = parser.parse(SPEC.formatted("{description: keep}"), null);
+		var part = encoding(dest);
+		var original = part.getHeaderObject("X-Check");
+		assertThrows(IllegalArgumentException.class,
+				() -> part.setHeaderObject("X-Check", encoding(source).getHeaderObject("X-Check")));
+		assertSame(original, part.getHeaderObject("X-Check"));
+		assertEquals("keep", Overlay.of(dest).toJson().at(POINTER + "/description").asText());
+	}
+
+	@Test
+	void copiesReferencesInMapsAndListsAndPreservesExampleData() {
+		String spec = SPEC.formatted("{schema: {$ref: '#/components/schemas/Wrapper'}}") + """
+				  schemas:
+				    Wrapper:
+				      properties:
+				        count:
+				          allOf:
+				            - {$ref: '#/components/schemas/Count'}
+				      example: {data: {$ref: '#/literal'}}
+				    Count: {type: integer}
+				""";
+		var source = parser.parse(spec, null);
+		var dest = parser.parse(SPEC.formatted("{}"), null);
+		encoding(dest).setHeaderObject("X-Check", encoding(source).getHeaderObject("X-Check"));
+		var json = Overlay.of(dest).toJson();
+		assertEquals("integer", json.at(POINTER + "/schema/properties/count/allOf/0/type").asText());
+		assertEquals("#/literal", json.at(POINTER + "/schema/example/data/$ref").asText());
+		assertTrue(parser.parse(json, null).isValid());
 	}
 }

@@ -18,10 +18,16 @@ dependency on javaparser-core, guava, commons-cli, commons-io, javax.mail and gu
 Use `EncodingProperty.getHeaderObjects()` or `getHeaderObject(name)` to read
 Header Objects, including resolved references. The map is a read-only view.
 Use `setHeaderObject(name, header)` and `removeHeader(name)` to edit entries.
-The setter copies inline headers and retains external references, using an
-absolute reference if the relative URL would change targets. Validation reports
-unresolved headers and schema references inside headers. Default serialization
-preserves references and explicitly empty schemas.
+Validation reports unresolved references and checks schemas added after a
+header is attached. Default serialization preserves references and explicitly
+empty schemas.
+
+When copying an inline header between documents, the setter embeds local
+reference targets and makes relative external references absolute. This also
+works when the source only exists in memory. If a reference cannot be resolved
+or a local cycle prevents expansion, the setter throws `IllegalArgumentException`
+and leaves the destination entry unchanged. A header that is itself externally
+referenced keeps its reference, rebased if necessary.
 
 The original string getters and setters remain available and are deprecated.
 `getHeaders()` and `getHeaders(boolean)` return snapshots with null values for
