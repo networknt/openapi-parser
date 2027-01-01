@@ -14,6 +14,7 @@ package com.networknt.oas.validator.impl;
 import com.networknt.oas.validator.msg.Messages;
 
 public enum OpenApi3Messages implements Messages {
+	InvalidSchemaTypes("Expected a non-empty array of unique schema type names, got %1"), //
 	ExmplTwoValues("Example may not specify both a direct value and an external value URL"), //
 	ExampleNoValue("Example specifies neither a direct value nor an external value URL"), //
 	NonQryAllowRsvd("AllowReserved is ignored for non-query parameter '%1 [%2]'"), //
