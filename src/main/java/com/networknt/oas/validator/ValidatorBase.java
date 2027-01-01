@@ -172,11 +172,11 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 	}
 
 	public Overlay<Number> validatePositiveField(String name, boolean required) {
-		return validateNumericField(name, required, NumericUtils::isPositive, "be positive");
+		return validateNumericField(name, required, NumericUtils::isPositive, "positive");
 	}
 
 	public Overlay<Number> validateNonNegativeField(String name, boolean required) {
-		return validateNumericField(name, required, NumericUtils::isNonNegative, "not be positive");
+		return validateNumericField(name, required, NumericUtils::isNonNegative, "non-negative");
 	}
 
 	public Overlay<Number> validateNumericField(String name, boolean required, Function<Number, Boolean> test,
@@ -187,7 +187,7 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 			Number n = field.get();
 			// A rejected scalar has no numeric overlay value; the type error is already recorded.
 			if (n != null && !test.apply(n)) {
-				results.addError(msg(NumberConstraint, desc, n), field);
+				results.addError(msg(NumberConstraint, n, desc), field);
 			}
 		}
 		return field;

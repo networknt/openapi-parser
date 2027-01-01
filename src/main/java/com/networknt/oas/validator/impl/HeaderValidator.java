@@ -51,7 +51,7 @@ public class HeaderValidator extends ObjectValidatorBase<Header> {
 	}
 
 	private void checkContentType() {
-		if (value.getPathInParent().equalsIgnoreCase("Content-Type")) {
+		if ("Content-Type".equalsIgnoreCase(value.getPathInParent())) {
 			results.addWarning(msg(IgnContType), value);
 		}
 	}
