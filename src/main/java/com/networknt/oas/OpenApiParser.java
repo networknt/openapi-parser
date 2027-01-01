@@ -25,6 +25,11 @@ import java.net.URL;
 
 public class OpenApiParser {
 
+	/**
+	 * Parses a JSON or YAML string with validation enabled. The resolution base may be null
+	 * for local fragments and absolute URLs. Relative references to other documents
+	 * require the URL of the source document as the base.
+	 */
 	public OpenApi<?> parse(String spec, URL resolutionBase) {
 		return parse(spec, resolutionBase, true);
 	}
@@ -73,6 +78,11 @@ public class OpenApiParser {
 		return parse(manager, validate);
 	}
 
+	/**
+	 * Parses a document tree with validation enabled. The resolution base may be null
+	 * for local fragments and absolute URLs. Relative references to other documents
+	 * require the URL of the source document as the base.
+	 */
 	public OpenApi<?> parse(JsonNode tree, URL resolutionBase) {
 		return parse(tree, resolutionBase, true);
 	}
