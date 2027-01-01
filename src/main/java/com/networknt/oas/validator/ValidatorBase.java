@@ -38,7 +38,9 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 	public final void validate(Overlay<V> value) {
 		this.value = value;
 		this.results = ValidationContext.getValidationResults();
-		checkJsonType(value, getAllowedJsonTypes(value), results);
+		if (!(value.getOverlay() instanceof Schema)) {
+			checkJsonType(value, getAllowedJsonTypes(value), results);
+		}
 		runValidations();
 	}
 
@@ -200,16 +202,20 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 		Overlay<F> field = Overlay.of(propValue, name, fieldClass);
 		// An unresolved reference has no value, so the usual presence check would skip it.
 		if (validator != null && value.isReference(name)) {
-			ReferencesChecker.checkReference(value.getReference(name), results, field);
+			Reference reference = value.getReference(name);
+			ReferencesChecker.checkReference(reference, results, field);
+			if (reference.isInvalid()) {
+				return field;
+			}
 		}
-		// A schema setter replaces the value but leaves the original property
-		// overlay in place. Check the assigned schema, including its JSON type.
-		if (fieldClass == Schema.class && field.isPresent() && !value.isReference(name)) {
+		// Unwrap a schema field without materializing absent recursive children.
+		// The schema validator checks the concrete JSON type once.
+		if (fieldClass == Schema.class && !value.isReference(name) && (field.isPresent() || field.isElaborated())) {
 			@SuppressWarnings("unchecked")
 			IJsonOverlay<F> schema = (IJsonOverlay<F>) field.get();
 			field = Overlay.of(schema);
 		}
-		if (fieldClass != Schema.class || field.isPresent()) {
+		if (fieldClass != Schema.class) {
 			checkJsonType(field, getAllowedJsonTypes(field), results);
 		}
 		checkMissing(field, required);

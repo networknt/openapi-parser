@@ -67,7 +67,7 @@ final class HeaderCopy {
 			return copy;
 		}
 		if (ref == null) {
-			if (child.getOverlay() instanceof Schema && child.isPresent() && child.get() instanceof Schema schema) {
+			if (child.getOverlay() instanceof SchemaField && child.get() instanceof Schema schema) {
 				child = Overlay.of(schema);
 			}
 			rebase(child, copy);

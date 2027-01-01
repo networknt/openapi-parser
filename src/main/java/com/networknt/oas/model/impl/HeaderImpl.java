@@ -167,7 +167,7 @@ public class HeaderImpl extends PropertiesOverlay<Header> implements Header {
 
 	@Override
 	public void setSchema(Schema schema) {
-		_setScalar("schema", schema, Schema.class);
+		_setScalar("schema", SchemaImpl.forAssignment(schema, refMgr), Schema.class);
 	}
 
 	// Example
@@ -338,7 +338,7 @@ public class HeaderImpl extends PropertiesOverlay<Header> implements Header {
 		_createScalar("style", "style", StringOverlay.factory);
 		_createScalar("explode", "explode", BooleanOverlay.factory);
 		_createScalar("allowReserved", "allowReserved", BooleanOverlay.factory);
-		_createScalar("schema", "schema", SchemaImpl.factory);
+		_createScalar("schema", "schema", SchemaField.factory);
 		_createScalar("example", "example", ObjectOverlay.factory);
 		_createMap("examples", "examples", ExampleImpl.factory, null);
 		_createMap("contentMediaTypes", "content", MediaTypeImpl.factory, null);

@@ -180,7 +180,7 @@ public class ParameterImpl extends PropertiesOverlay<Parameter> implements Param
 
 	@Override
 	public void setSchema(Schema schema) {
-		_setScalar("schema", schema, Schema.class);
+		_setScalar("schema", SchemaImpl.forAssignment(schema, refMgr), Schema.class);
 	}
 
 	// AllowReserved
@@ -347,7 +347,7 @@ public class ParameterImpl extends PropertiesOverlay<Parameter> implements Param
 		_createMap("contentMediaTypes", "content", MediaTypeImpl.factory, null);
 		_createMap("examples", "examples", ExampleImpl.factory, "[a-zA-Z0-9\\._-]+");
 		_createScalar("example", "example", ObjectOverlay.factory);
-		_createScalar("schema", "schema", SchemaImpl.factory);
+		_createScalar("schema", "schema", SchemaField.factory);
 		_createScalar("allowReserved", "allowReserved", BooleanOverlay.factory);
 		_createScalar("explode", "explode", BooleanOverlay.factory);
 		_createScalar("style", "style", StringOverlay.factory);

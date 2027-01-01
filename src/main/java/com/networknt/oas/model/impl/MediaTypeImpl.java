@@ -46,7 +46,7 @@ public class MediaTypeImpl extends PropertiesOverlay<MediaType> implements Media
 
 	@Override
 	public void setSchema(Schema schema) {
-		_setScalar("schema", schema, Schema.class);
+		_setScalar("schema", SchemaImpl.forAssignment(schema, refMgr), Schema.class);
 	}
 
 	// Example
@@ -196,7 +196,7 @@ public class MediaTypeImpl extends PropertiesOverlay<MediaType> implements Media
 	@Override
 	protected void _elaborateJson() {
 		super._elaborateJson();
-		_createScalar("schema", "schema", SchemaImpl.factory);
+		_createScalar("schema", "schema", SchemaField.factory);
 		_createMap("examples", "examples", ExampleImpl.factory, null);
 		_createScalar("example", "example", ObjectOverlay.factory);
 		_createMap("encodingProperties", "encoding", EncodingPropertyImpl.factory, null);
