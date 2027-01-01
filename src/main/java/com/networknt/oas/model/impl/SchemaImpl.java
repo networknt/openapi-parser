@@ -366,7 +366,7 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 
 	@Override
 	public void setType(String type) {
-		_setScalar(F_type, type, Object.class);
+		setTypeDeclaration(type);
 	}
 
 	@Override
@@ -383,7 +383,12 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 
 	@Override
 	public void setTypes(List<String> types) {
-		_setScalar(F_type, types == null ? null : List.copyOf(types), Object.class);
+		setTypeDeclaration(types == null ? null : List.copyOf(types));
+	}
+
+	private void setTypeDeclaration(Object declaration) {
+		_setScalar(F_type, declaration, Object.class);
+		((SchemaTypeOverlay) _getOverlay(F_type, Object.class)).refreshMembers();
 	}
 
 	// AllOfSchema

@@ -141,10 +141,23 @@ public interface Schema extends IJsonOverlay<Schema>, IModelPart<OpenApi3, Schem
 	void setType(String type);
 
 	/** Returns the declared types in order, including a scalar as a singleton list. */
-	List<String> getTypes();
+	default List<String> getTypes() {
+		String type = getType();
+		return type == null ? List.of() : List.of(type);
+	}
 
-	/** Writes an array even for a single type. A null list removes the declaration. */
-	void setTypes(List<String> types);
+	/**
+	 * Writes an array even for a single type. A null list removes the declaration.
+	 * Implementations supporting only scalar types can inherit this default.
+	 *
+	 * @throws UnsupportedOperationException if the implementation cannot store an array
+	 */
+	default void setTypes(List<String> types) {
+		if (types != null) {
+			throw new UnsupportedOperationException("This schema implementation only supports scalar types");
+		}
+		setType(null);
+	}
 
 	// AllOfSchema
 	List<Schema> getAllOfSchemas();

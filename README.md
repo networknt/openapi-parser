@@ -30,6 +30,11 @@ Java `null` for arrays. Use `setType("string")` to write a scalar or
 single-element arrays intact. For OpenAPI 3.0, keep using a scalar type and
 `nullable: true`.
 
+Existing implementations of `Schema` inherit a scalar-based `getTypes()`.
+The default `setTypes(null)` clears the scalar. Override `setTypes` to store
+arrays. The default throws `UnsupportedOperationException` for non-null lists
+so a scalar-only implementation cannot silently discard array members.
+
 This support is limited to schema type declarations. Other OpenAPI 3.1
 features may still fail validation or be lost during serialization.
 
@@ -84,7 +89,7 @@ paths use string comparisons, while regex base paths use cached patterns.
 
 ### Jackson 3 migration
 
-This development line uses Jackson 3.2.3 and the migrated json-overlay API.
+This development line uses Jackson 3 and the migrated json-overlay API.
 Public parser and model constructors accepting `JsonNode` now use
 `tools.jackson.databind` types. This is a source and binary incompatible change;
 downstream users, including light-rest-4j, light-gateway, http-sidecar and
@@ -113,14 +118,16 @@ with `Spec document is empty`. File I/O error handling remains in place.
 
 The OpenAPI Parser is provided under the Eclipse Public License 1.0 following the parent [KaiZen OpenAPI Parser](https://github.com/RepreZen/KaiZen-OpenApi-Parser)
 
-### Building the migration before release
+### Building against JSON Overlay
 
-The unchanged `com.networknt:json-overlay:2.4.2-SNAPSHOT` coordinate must resolve
-to the Jackson 3 implementation merged in json-overlay PR #28. An older cached
-or remotely deployed Jackson 2 snapshot is incompatible. For a clean local
-build, use an isolated Maven repository, build/install json-overlay's migrated
-master first, then build/install openapi-parser with that same Maven repository.
-For consumers of remote snapshots, deploy the migrated json-overlay snapshot
-before openapi-parser, then migrate downstream consumers. Neither repository
-currently defines a GitHub Actions workflow; the reported results are local
-validation, not remote CI. This PR does not deploy either artifact.
+This branch uses `com.networknt:json-overlay:3.0.0-SNAPSHOT`. Older builds
+under the same coordinate can fail in `ReferenceManager.getDocReference()`
+when parsing in-memory documents without a base URL. The parser tests pass
+with [json-overlay f80e391](https://github.com/networknt/json-overlay/commit/f80e391392969330c4675863d862caa476f33655)
+on `master`.
+
+For a local build, run `mvn install` in the matching JSON Overlay checkout,
+then `mvn test` in this repository using the same local Maven repository.
+Before releasing the parser, verify that the matching JSON Overlay artifact
+is published and run `mvn -U test` with a fresh Maven repository so a locally
+installed snapshot cannot mask a stale remote artifact.
