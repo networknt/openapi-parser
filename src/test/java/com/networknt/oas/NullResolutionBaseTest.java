@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Set;
 
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -46,6 +49,32 @@ class NullResolutionBaseTest {
 				""";
 		for (OpenApi3 model : parseBoth(spec, validate)) {
 			assertEquals("Pet", model.getSchema("Alias").getTitle());
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void nestedReferenceUsesFinalDocument(boolean validate, @TempDir Path dir) throws Exception {
+		Path alias = Files.writeString(dir.resolve("a.yaml"), """
+				Alias: {$ref: 'b.yaml#/Pet'}
+				Name: {type: integer, title: From A}
+				""");
+		Files.writeString(dir.resolve("b.yaml"), """
+				Pet:
+				  type: object
+				  properties:
+				    name: {$ref: '#/Name'}
+				Name: {type: string, title: From B}
+				""");
+		String spec = SPEC + """
+				components:
+				  schemas:
+				    Pet: {$ref: '%s#/Alias'}
+				""".formatted(alias.toUri());
+		for (OpenApi3 model : parseBoth(spec, validate)) {
+			var name = model.getSchema("Pet").getProperty("name");
+			assertEquals("From B", name.getTitle());
+			assertEquals("string", name.getType());
 		}
 	}
 
