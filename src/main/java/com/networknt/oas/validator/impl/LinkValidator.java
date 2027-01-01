@@ -19,7 +19,9 @@ import com.networknt.oas.validator.ValidationResults;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 import static com.networknt.oas.model.impl.LinkImpl.F_description;
 import static com.networknt.oas.model.impl.LinkImpl.F_requestBody;
@@ -34,9 +36,9 @@ public class LinkValidator extends ObjectValidatorBase<Link> {
 		// object???!)
 		Link link = (Link) value.getOverlay();
 		validateStringField(F_description, false);
-		Operation op = checkValidOperation(link);
-		if (op != null) {
-			checkParameters(link, op);
+		Target target = checkValidOperation(link);
+		if (target != null) {
+			checkParameters(link, target);
 		}
 		Overlay<Object> requestBody = validateField(F_requestBody, false, Object.class, null);
 		checkRequestBody(requestBody);
@@ -44,66 +46,89 @@ public class LinkValidator extends ObjectValidatorBase<Link> {
 		validateExtensions(link.getExtensions());
 	}
 
-	private Operation checkValidOperation(Link link) {
+	private record Target(Path path, Operation operation) {}
+
+	private Target checkValidOperation(Link link) {
 		OpenApi3 model = ValidationContext.getModel(value);
 		String opId = link.getOperationId();
 		String operationRef = link.getOperationRef();
-		Operation op = null;
+		Target target = null;
 		if (opId == null && operationRef == null) {
 			results.addError(msg(NoOpIdNoOpRefInLink), value);
 		} else if (opId != null && operationRef != null) {
 			results.addError(msg(OpIdAndOpRefInLink), value);
 		}
 		if (opId != null) {
-			op = findOperationById(model, opId);
-			if (op == null) {
+			target = findOperationById(model, opId);
+			if (target == null) {
 				results.addError(msg(OpIdNotFound, opId), value);
 			}
 		}
 		String relativePath = getRelativePath(operationRef, results);
 		if (relativePath != null) {
-			op = findOperationByPath(model, relativePath, results);
-			if (op == null) {
+			target = findOperationByPath(model, relativePath, results);
+			if (target == null) {
 				results.addError(msg(OpPathNotFound, operationRef), value);
 			}
 		}
-		return op;
+		return target;
 	}
 
-	private void checkParameters(Link link, Operation op) {
-		// TODO Q: parameter name is not sufficient to identify param in
-		// operation; will
-		// allow if it's unique, warn if
-		// it's not
-		Map<String, Integer> opParamCounts = getParamNameCounts(op.getParameters());
+	private void checkParameters(Link link, Target target) {
 		Map<String, String> params = link.getParameters();
-		for (String paramName : params.keySet()) {
-			int count = opParamCounts.getOrDefault(paramName, 0);
+		if (params.isEmpty()) {
+			return;
+		}
+		Map<String, Set<String>> locations = new HashMap<>();
+		addParameters(locations, target.path().getParameters());
+		addParameters(locations, target.operation().getParameters());
+		String operationId = target.operation().getOperationId();
+		for (String key : params.keySet()) {
+			int count = matchingParameters(locations, key);
 			if (count == 0) {
-				results.addError(msg(OpenApi3Messages.BadLinkParam, paramName), Overlay.of(params, paramName));
+				results.addError(msg(BadLinkParam, key, operationId), Overlay.of(params, key));
 			} else if (count > 1) {
-				results.addWarning(msg(OpenApi3Messages.AmbigLinkParam, paramName), Overlay.of(params, paramName));
+				results.addWarning(msg(AmbigLinkParam, key, operationId), Overlay.of(params, key));
 			}
 		}
 	}
 
-	private Operation findOperationById(OpenApi3 model, String operationId) {
+	private static void addParameters(Map<String, Set<String>> locations, Collection<Parameter> parameters) {
+		for (Parameter parameter : parameters) {
+			if (parameter != null && parameter.getName() != null && parameter.getIn() != null) {
+				// An operation override has the same (name, in) identity as the inherited parameter.
+				locations.computeIfAbsent(parameter.getName(), name -> new HashSet<>()).add(parameter.getIn());
+			}
+		}
+	}
+
+	private static int matchingParameters(Map<String, Set<String>> locations, String key) {
+		// Prefer a qualified match, but a literal parameter name may itself contain dots.
+		int dot = key.indexOf('.');
+		if (dot > 0 && locations.getOrDefault(key.substring(dot + 1), Set.of()).contains(key.substring(0, dot))) {
+			return 1;
+		}
+		return locations.getOrDefault(key, Set.of()).size();
+	}
+
+	private Target findOperationById(OpenApi3 model, String operationId) {
 		for (Path path : model.getPaths().values()) {
 			if (path == null) {
 				continue;
 			}
 			for (Operation op : path.getOperations().values()) {
 				if (op != null && operationId.equals(op.getOperationId())) {
-					return op;
+					return new Target(path, op);
 				}
 			}
 		}
 		return null;
 	}
 
-	private Operation findOperationByPath(OpenApi3 model, String relativePath, ValidationResults results) {
+	private Target findOperationByPath(OpenApi3 model, String relativePath, ValidationResults results) {
 		Path path = model.getPath(relativePath);
-		return path != null ? path.getGet(false) : null;
+		Operation op = path != null ? path.getGet(false) : null;
+		return op == null ? null : new Target(path, op);
 	}
 
 	private String getRelativePath(String operationRef, ValidationResults results) {
@@ -112,22 +137,6 @@ public class LinkValidator extends ObjectValidatorBase<Link> {
 			results.addWarning(msg(OpenApi3Messages.OperationRefUnSupp), value);
 		}
 		return null;
-	}
-
-	private Map<String, Integer> getParamNameCounts(Collection<? extends Parameter> parameters) {
-		Map<String, Integer> counts = new HashMap<>();
-		for (Parameter parameter : parameters) {
-			if (parameter == null) {
-				continue;
-			}
-			String name = parameter.getName();
-			if (counts.containsKey(name)) {
-				counts.put(name, 1 + counts.get(name));
-			} else {
-				counts.put(name, 1);
-			}
-		}
-		return counts;
 	}
 
 	private void checkRequestBody(Overlay<Object> rbField) {
