@@ -41,11 +41,18 @@ public class ValidationContext implements AutoCloseable {
 		return new ValidationContext();
 	}
 
+	/**
+	 * Opens a validation context for the root document on the current thread.
+	 * Use try-with-resources to close it after one validation pass. Contexts cannot be nested.
+	 */
 	public static ValidationContext open(OpenApi3 model) {
 		return new ValidationContext(model);
 	}
 
-	// Referenced objects can be detached from the document containing the operation and security definitions.
+	/**
+	 * Returns the active root document for validators visiting detached reference targets.
+	 * Without a root-bound context, falls back to the supplied overlay's model.
+	 */
 	public static OpenApi3 getModel(Overlay<?> value) {
 		ValidationContext context = get();
 		return context != null && context.model != null ? context.model : value.getModel();
