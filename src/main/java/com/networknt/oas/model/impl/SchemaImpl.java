@@ -45,8 +45,20 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 		super(schema, parent, factory, refMgr);
 	}
 
+	// An inline schema is its own overlay value. After a schema setter replaces
+	// that value, the original children no longer describe the property.
+	@Override
+	protected void _ensureElaborated() {
+		if (value == this) {
+			super._ensureElaborated();
+		}
+	}
+
 	@Override
 	protected JsonNode _toJsonInternal(SerializationOptions options) {
+		if (value != this) {
+			return value == null ? _jsonMissing() : Overlay.of(value).toJson(options);
+		}
 		// An explicitly supplied empty schema is meaningful in fields, maps and lists.
 		JsonNode result = super._toJsonInternal(options);
 		return result.isMissingNode() && json != null && json.isObject() ? _jsonObject() : result;

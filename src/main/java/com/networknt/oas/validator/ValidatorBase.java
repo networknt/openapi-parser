@@ -202,7 +202,16 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 		if (validator != null && value.isReference(name)) {
 			ReferencesChecker.checkReference(value.getReference(name), results, field);
 		}
-		checkJsonType(field, getAllowedJsonTypes(field), results);
+		// A schema setter replaces the value but leaves the original property
+		// overlay in place. Check the assigned schema, including its JSON type.
+		if (fieldClass == Schema.class && field.isPresent() && !value.isReference(name)) {
+			@SuppressWarnings("unchecked")
+			IJsonOverlay<F> schema = (IJsonOverlay<F>) field.get();
+			field = Overlay.of(schema);
+		}
+		if (fieldClass != Schema.class || field.isPresent()) {
+			checkJsonType(field, getAllowedJsonTypes(field), results);
+		}
 		checkMissing(field, required);
 		if (validator != null && field != null && presentForValidation(field)) {
 			validator.validate(field);

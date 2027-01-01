@@ -60,12 +60,9 @@ public class EncodingPropertyImpl extends PropertiesOverlay<EncodingProperty> im
 		if (!(root instanceof OpenApi3) && ref != null && ref.getManager() != refMgr) {
 			// A header may itself be referenced or be embedded in another
 			// external component. Only reuse an alias if it still names this header.
-			String path = source.getJsonReference();
-			if (root == source.getOverlay()) {
-				String alias = ref.getRefString();
-				path = ref.getNormalizedRef().equals(refMgr.getReference(alias).getNormalizedRef())
-						? alias : ref.getNormalizedRef();
-			}
+			String path = root == source.getOverlay()
+					? HeaderCopy.externalReference(source, ref, refMgr)
+					: source.getJsonReference();
 			setHeaderEntry(name, _jsonObject().put("$ref", path));
 		} else {
 			// Rebuild inline entries so fields edited through previously absent

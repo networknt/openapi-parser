@@ -12,6 +12,7 @@ import com.networknt.jsonoverlay.PropertiesOverlay;
 import com.networknt.jsonoverlay.Reference;
 import com.networknt.jsonoverlay.ReferenceManager;
 import com.networknt.jsonoverlay.ScalarOverlay;
+import com.networknt.oas.model.Schema;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -24,6 +25,18 @@ final class HeaderCopy {
 
 	HeaderCopy(ReferenceManager source) {
 		this.source = source;
+	}
+
+	// The normalized alias identifies the first hop, which may exist only in
+	// the source document. Compare external paths to the final target instead.
+	static String externalReference(Overlay<?> target, Reference ref, ReferenceManager destination) {
+		String resolved = target.getJsonReference();
+		String original = ref.getRefString();
+		if (destination != null && !original.startsWith("#")
+				&& resolved.equals(destination.getReference(original).getNormalizedRef())) {
+			return original;
+		}
+		return resolved;
 	}
 
 	// Follow the model's fields, not arbitrary JSON in examples, defaults or extensions.
@@ -54,6 +67,9 @@ final class HeaderCopy {
 			return copy;
 		}
 		if (ref == null) {
+			if (child.getOverlay() instanceof Schema && child.isPresent() && child.get() instanceof Schema schema) {
+				child = Overlay.of(schema);
+			}
 			rebase(child, copy);
 			return copy;
 		}
@@ -62,9 +78,7 @@ final class HeaderCopy {
 		}
 		Overlay<?> target = child.getReferenceOverlay();
 		if (ref.getManager() != source) {
-			// A local alias may itself point into an external document.
-			String path = ref.getRefString().startsWith("#") ? target.getJsonReference() : ref.getNormalizedRef();
-			return ((ObjectNode) copy).put("$ref", path);
+			return ((ObjectNode) copy).put("$ref", externalReference(target, ref, null));
 		}
 		// Even a named source document may exist only in memory. Snapshot its
 		// local targets instead of relying on a future reload of the base URL.

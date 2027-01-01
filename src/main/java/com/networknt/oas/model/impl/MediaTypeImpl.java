@@ -18,6 +18,13 @@ import java.util.Map;
 
 public class MediaTypeImpl extends PropertiesOverlay<MediaType> implements MediaType {
 
+	@Override
+	protected JsonNode _toJsonInternal(SerializationOptions options) {
+		// An explicitly empty map entry must round-trip as an object, not null.
+		JsonNode result = super._toJsonInternal(options);
+		return result.isMissingNode() && json != null && json.isObject() ? _jsonObject() : result;
+	}
+
 	public MediaTypeImpl(JsonNode json, JsonOverlay<?> parent, ReferenceManager refMgr) {
 		super(json, parent, factory, refMgr);
 	}
@@ -190,7 +197,7 @@ public class MediaTypeImpl extends PropertiesOverlay<MediaType> implements Media
 	protected void _elaborateJson() {
 		super._elaborateJson();
 		_createScalar("schema", "schema", SchemaImpl.factory);
-		_createMap("examples", "examples", ExampleImpl.factory, "[a-zA-Z0-9\\._-]+");
+		_createMap("examples", "examples", ExampleImpl.factory, null);
 		_createScalar("example", "example", ObjectOverlay.factory);
 		_createMap("encodingProperties", "encoding", EncodingPropertyImpl.factory, null);
 		_createMap("extensions", "", ObjectOverlay.factory, "x-.+");
