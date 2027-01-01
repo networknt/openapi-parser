@@ -10,6 +10,7 @@
  *******************************************************************************/
 package com.networknt.oas.model.impl;
 
+import com.fasterxml.jackson.core.JsonPointer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.networknt.jsonoverlay.*;
 import com.networknt.oas.model.*;
@@ -152,6 +153,11 @@ public class HeaderImpl extends PropertiesOverlay<Header> implements Header {
 	@Override
 	public void setAllowReserved(Boolean allowReserved) {
 		_setScalar("allowReserved", allowReserved, Boolean.class);
+	}
+
+	@Override
+	protected JsonOverlay<?> _findInternal(JsonPointer path) {
+		return SchemaField.unwrap(super._findInternal(path));
 	}
 
 	// Schema

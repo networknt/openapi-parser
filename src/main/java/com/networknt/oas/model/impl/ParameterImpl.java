@@ -10,6 +10,7 @@
  *******************************************************************************/
 package com.networknt.oas.model.impl;
 
+import com.fasterxml.jackson.core.JsonPointer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.networknt.jsonoverlay.*;
 import com.networknt.oas.model.*;
@@ -165,6 +166,11 @@ public class ParameterImpl extends PropertiesOverlay<Parameter> implements Param
 	@Override
 	public void setExample(Object example) {
 		_setScalar("example", example, Object.class);
+	}
+
+	@Override
+	protected JsonOverlay<?> _findInternal(JsonPointer path) {
+		return SchemaField.unwrap(super._findInternal(path));
 	}
 
 	// Schema

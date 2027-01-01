@@ -30,11 +30,13 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 	@Override
 	public JsonOverlay<?> _findInternal(JsonPointer path) {
 		if (path.matchesProperty("additionalProperties")) {
-			return path.tail().matches() ? _getOverlay("additionalProperties", BooleanOverlay.class)
-					: _get("additionalPropertiesSchema", SchemaImpl.class)._findInternal(path.tail());
-		} else {
-			return super._findInternal(path);
+			if (getAdditionalProperties() != null) {
+				return path.tail().matches() ? _getOverlay(F_additionalProperties, Boolean.class) : null;
+			}
+			Schema schema = getAdditionalPropertiesSchema();
+			return schema == null ? null : Overlay.of(schema).find(path.tail());
 		}
+		return SchemaField.unwrap(super._findInternal(path));
 	}
 
 	public SchemaImpl(JsonNode json, JsonOverlay<?> parent, ReferenceManager refMgr) {
@@ -586,7 +588,9 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 
 	@Override
 	public void setAdditionalPropertiesSchema(Schema additionalPropertiesSchema) {
-		_setScalar("additionalPropertiesSchema", SchemaImpl.forAssignment(additionalPropertiesSchema, refMgr), Schema.class);
+		Schema prepared = forAssignment(additionalPropertiesSchema, refMgr);
+		_setScalar(F_additionalProperties, null, Boolean.class);
+		_setScalar(F_additionalPropertiesSchema, prepared, Schema.class);
 	}
 
 	// AdditionalProperties
@@ -603,7 +607,8 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 
 	@Override
 	public void setAdditionalProperties(Boolean additionalProperties) {
-		_setScalar("additionalProperties", additionalProperties, Boolean.class);
+		_setScalar(F_additionalPropertiesSchema, null, Schema.class);
+		_setScalar(F_additionalProperties, additionalProperties, Boolean.class);
 	}
 
 	// UnevaluatedProperties
@@ -921,11 +926,17 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 		_createList("allOfSchemas", "allOf", SchemaImpl.factory);
 		_createList("oneOfSchemas", "oneOf", SchemaImpl.factory);
 		_createList("anyOfSchemas", "anyOf", SchemaImpl.factory);
-		_createScalar("notSchema", "not", SchemaField.factory);
-		_createScalar("itemsSchema", "items", SchemaField.factory);
+		_createScalar("notSchema", "not", SchemaField.not);
+		_createScalar("itemsSchema", "items", SchemaField.items);
 		_createMap("properties", "properties", SchemaImpl.factory, null);
-		_createScalar("additionalPropertiesSchema", "additionalProperties", SchemaField.factory);
+		_createScalar("additionalPropertiesSchema", "additionalProperties", SchemaField.additionalProperties);
 		_createScalar("additionalProperties", "additionalProperties", BooleanOverlay.factory);
+		// Only one of the two overlays may serialize this JSON property.
+		if (json.path(F_additionalProperties).isBoolean()) {
+			_setScalar(F_additionalPropertiesSchema, null, Schema.class);
+		} else {
+			_setScalar(F_additionalProperties, null, Boolean.class);
+		}
 		_createScalar("unevaluatedProperties", "unevaluatedProperties", BooleanOverlay.factory);
 		_createScalar("description", "description", StringOverlay.factory);
 		_createScalar("format", "format", StringOverlay.factory);

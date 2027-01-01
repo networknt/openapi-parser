@@ -11,19 +11,39 @@ import com.networknt.oas.model.Schema;
  * the schema object returned to callers before assignment.
  */
 final class SchemaField extends PropertiesOverlay<Schema> {
-	static final OverlayFactory<Schema> factory = new SchemaImpl.SchemaFactory() {
+	static final OverlayFactory<Schema> factory = forPath("schema");
+	static final OverlayFactory<Schema> items = forPath("items");
+	static final OverlayFactory<Schema> not = forPath("not");
+	static final OverlayFactory<Schema> additionalProperties = forPath("additionalProperties");
+
+	// _createScalar assigns the JSON path. Build the value against the actual
+	// owner and field node so the mutable slot never becomes its parent.
+	private static final OverlayFactory<Schema> valueFactory = new SchemaImpl.SchemaFactory() {
 		@Override
-		public JsonOverlay<Schema> create(JsonNode json, JsonOverlay<?> parent, ReferenceManager manager) {
-			return new SchemaField(json, parent, manager);
+		public JsonOverlay<Schema> create(JsonNode ignored, JsonOverlay<?> parent, ReferenceManager manager) {
+			SchemaField field = (SchemaField) parent;
+			return SchemaImpl.factory.create(field.json, field.parent, manager);
 		}
 	};
 
-	private SchemaField(JsonNode json, JsonOverlay<?> parent, ReferenceManager manager) {
+	private static OverlayFactory<Schema> forPath(String path) {
+		return new SchemaImpl.SchemaFactory() {
+			@Override
+			public JsonOverlay<Schema> create(JsonNode json, JsonOverlay<?> parent, ReferenceManager manager) {
+				return new SchemaField(json, parent, manager, path);
+			}
+		};
+	}
+
+	private SchemaField(JsonNode json, JsonOverlay<?> parent, ReferenceManager manager, String path) {
 		super(json, parent, SchemaImpl.factory, manager);
 		if (!Reference.isReferenceNode(json)) {
-			// Share the field's pointer and source position with its concrete value.
-			value = (Schema) _createScalar("value", "", SchemaImpl.factory);
+			value = (Schema) _createScalar(path, path, valueFactory);
 		}
+	}
+
+	static JsonOverlay<?> unwrap(JsonOverlay<?> found) {
+		return found instanceof SchemaField field ? (SchemaImpl) field.value : found;
 	}
 
 	@Override
