@@ -15,6 +15,7 @@ import com.networknt.jsonoverlay.*;
 import com.networknt.oas.model.EncodingProperty;
 import com.networknt.oas.model.OpenApi3;
 import com.networknt.oas.model.Header;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +45,7 @@ public class EncodingPropertyImpl extends PropertiesOverlay<EncodingProperty> im
 	// Header
 	@Override
 	public Map<String, Header> getHeaderObjects() {
-		return _getMap(F_headers, Header.class);
+		return Collections.unmodifiableMap(_getMap(F_headers, Header.class));
 	}
 
 	@Override
@@ -53,11 +54,35 @@ public class EncodingPropertyImpl extends PropertiesOverlay<EncodingProperty> im
 			removeHeader(name);
 			return;
 		}
-		// Do not move a header out of another part or a components map.
-		if (Overlay.of(header).getParent() != null || Overlay.of(header).getOverlay()._getCreatingRef() != null) {
-			header = Overlay.of(HeaderImpl.encodingFactory.create(Overlay.of(header).toJson(), null, refMgr)).get();
+		var source = Overlay.of(header);
+		var root = source.getRoot();
+		Reference ref = root._getCreatingRef();
+		if (!(root instanceof OpenApi3) && ref != null && ref.getManager() != refMgr) {
+			// A header may itself be referenced or be embedded in another
+			// external component. Only reuse an alias if it still names this header.
+			String path = source.getJsonReference();
+			if (root == source.getOverlay()) {
+				String alias = ref.getRefString();
+				path = ref.getNormalizedRef().equals(refMgr.getReference(alias).getNormalizedRef())
+						? alias : ref.getNormalizedRef();
+			}
+			setHeaderEntry(name, _jsonObject().put("$ref", path));
+		} else {
+			// Rebuild inline entries so fields edited through previously absent
+			// overlays (e.g. getSchema().setType(...)) are present for validation.
+			JsonNode json = source.toJson();
+			setHeaderEntry(name, json.isMissingNode() ? _jsonObject() : json);
 		}
-		_set(F_headers, name, header, Header.class);
+	}
+
+	private void setHeaderEntry(String name, JsonNode json) {
+		var entry = HeaderImpl.encodingFactory.create(json, null, refMgr);
+		_set(F_headers, name, (Header) entry, Header.class);
+		if (Reference.isReferenceNode(json)) {
+			// MapOverlay.set stores its argument as both entry and value. As in
+			// parsed maps, keep the wrapper for serialization and expose its target.
+			_getMap(F_headers, Header.class).put(name, Overlay.of(entry).get());
+		}
 	}
 
 	@Override
@@ -114,8 +139,7 @@ public class EncodingPropertyImpl extends PropertiesOverlay<EncodingProperty> im
 		if (header == null) {
 			removeHeader(name);
 		} else {
-			var scalar = HeaderImpl.encodingFactory.create(_jsonScalar(header), null, refMgr);
-			setHeaderObject(name, Overlay.of(scalar).get());
+			setHeaderEntry(name, _jsonScalar(header));
 		}
 	}
 

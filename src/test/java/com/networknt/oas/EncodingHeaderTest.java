@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -157,6 +158,7 @@ class EncodingHeaderTest {
 	void retainsLegacyStringsWithoutExposingObjectsAsStrings() {
 		var model = parser.parse(SPEC.formatted("legacy"), null);
 		assertFalse(model.isValid());
+		assertEquals(1, model.getValidationItems().size());
 		var part = encoding(model);
 		assertEquals("legacy", part.getHeader("X-Check"));
 		assertEquals("legacy", Overlay.of(model).toJson().at(POINTER).asText());
@@ -193,5 +195,120 @@ class EncodingHeaderTest {
 		var position = model.getValidationItems().iterator().next().getPositionInfo();
 		assertEquals(file.toUri().toURL().toString(), position.getDocumentUrl());
 		assertEquals("/Check", position.getPointer().toString());
+	}
+
+	@Test
+	void copyingExternalHeaderPreservesItsReferenceBase(@TempDir Path dir) throws Exception {
+		Files.writeString(dir.resolve("common.yaml"), """
+				Check:
+				  schema: {$ref: '#/Count'}
+				Count: {type: integer}
+				""");
+		var base = dir.resolve("api.yaml").toUri().toURL();
+		var model = parser.parse(SPEC.formatted("{$ref: './common.yaml#/Check'}"), base);
+		var part = encoding(model);
+		part.setHeaderObject("X-Copy", part.getHeaderObject("X-Check"));
+		model.validate();
+		assertTrue(model.isValid(), () -> model.getValidationItems().toString());
+		assertEquals("integer", part.getHeaderObject("X-Copy").getSchema().getType());
+		var json = Overlay.of(model).toJson();
+		assertEquals("./common.yaml#/Check", json.at(POINTER.replace("X-Check", "X-Copy") + "/$ref").asText());
+		var reparsed = parser.parse(json, base);
+		assertTrue(reparsed.isValid());
+		assertEquals("integer", encoding(reparsed).getHeaderObject("X-Copy").getSchema().getType());
+	}
+
+	@Test
+	void headerMapIsAReadOnlyView() {
+		var model = parser.parse(SPEC.formatted("{description: original}"), null);
+		var part = encoding(model);
+		var headers = part.getHeaderObjects();
+		assertThrows(UnsupportedOperationException.class, () -> headers.put("X-New", HeaderImpl.create(part)));
+		assertThrows(UnsupportedOperationException.class, () -> headers.remove("X-Check"));
+		assertThrows(UnsupportedOperationException.class, () -> headers.entrySet().iterator().next().setValue(null));
+		model.validate();
+		assertTrue(model.isValid());
+		assertEquals("original", Overlay.of(model).toJson().at(POINTER + "/description").asText());
+		part.removeHeader("X-Check");
+		assertTrue(headers.isEmpty());
+		assertTrue(Overlay.of(model).toJson().at(POINTER).isMissingNode());
+	}
+
+	@Test
+	void validatesNewHeaderSchemaBeforeAndAfterRoundTrip() {
+		var model = parser.parse(SPEC.formatted("{description: original}"), null);
+		var part = encoding(model);
+		var header = HeaderImpl.create(part);
+		header.getSchema().setType("invalid");
+		part.setHeaderObject("X-Check", header);
+		model.validate();
+		assertFalse(model.isValid());
+		var json = Overlay.of(model).toJson();
+		assertEquals("invalid", json.at(POINTER + "/schema/type").asText());
+		assertFalse(parser.parse(json, null).isValid());
+		part.getHeaderObject("X-Check").getSchema().setType("string");
+		model.validate();
+		assertTrue(model.isValid());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"{schema: {}}", "{description: optional, schema: {}}", "{}"})
+	void preservesEmptyHeaderObjects(String input) throws Exception {
+		var tree = new JsonLoader().loadString(null, SPEC.formatted(input));
+		var model = parser.parse(tree, null);
+		assertTrue(model.isValid());
+		var json = Overlay.of(model).toJson();
+		assertEquals(tree.at(POINTER), json.at(POINTER));
+		assertTrue(parser.parse(json, null).isValid());
+	}
+
+	@Test
+	void copyingBetweenDocumentsRebasesTheAlias(@TempDir Path dir) throws Exception {
+		var other = Files.createDirectory(dir.resolve("other"));
+		var file = Files.writeString(dir.resolve("common.yaml"), """
+				Check:
+				  schema: {$ref: '#/Count'}
+				Count: {type: integer}
+				""");
+		Files.writeString(other.resolve("common.yaml"), "Check: {schema: {type: string}}");
+		var sourceBase = dir.resolve("api.yaml").toUri().toURL();
+		var source = parser.parse(SPEC.formatted("{$ref: './common.yaml#/Check'}"), sourceBase);
+		var base = other.resolve("api.yaml").toUri().toURL();
+		var model = parser.parse(SPEC.formatted("{description: original}"), base);
+		var part = encoding(model);
+		part.setHeaderObject("X-Check", encoding(source).getHeaderObject("X-Check"));
+		var copy = part.getHeaderObject("X-Check");
+		assertEquals("integer", copy.getSchema().getType());
+		copy.getSchema().setType("invalid");
+		model.validate();
+		assertFalse(model.isValid());
+		assertEquals("integer", encoding(source).getHeaderObject("X-Check").getSchema().getType());
+		var json = Overlay.of(model).toJson();
+		assertEquals(file.toUri().toURL() + "#/Check", json.at(POINTER + "/$ref").asText());
+		assertEquals("integer", encoding(parser.parse(json, base)).getHeaderObject("X-Check").getSchema().getType());
+	}
+
+	@Test
+	void copiesAHeaderEmbeddedInAnExternalResponse(@TempDir Path dir) throws Exception {
+		Files.writeString(dir.resolve("common.yaml"), """
+				Result:
+				  description: OK
+				  headers:
+				    Check: {schema: {$ref: '#/Count'}}
+				Count: {type: integer}
+				""");
+		var base = dir.resolve("api.yaml").toUri().toURL();
+		String spec = SPEC.formatted("{description: original}") + """
+				  responses:
+				    Result: {$ref: './common.yaml#/Result'}
+				Count: {type: string}
+				""";
+		var model = parser.parse(spec, base);
+		var part = encoding(model);
+		part.setHeaderObject("X-Check", model.getResponse("Result").getHeader("Check"));
+		assertEquals("integer", part.getHeaderObject("X-Check").getSchema().getType());
+		var reparsed = parser.parse(Overlay.of(model).toJson(), base);
+		assertTrue(reparsed.isValid());
+		assertEquals("integer", encoding(reparsed).getHeaderObject("X-Check").getSchema().getType());
 	}
 }

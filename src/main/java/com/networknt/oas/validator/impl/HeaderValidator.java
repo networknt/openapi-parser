@@ -22,6 +22,24 @@ import static com.networknt.oas.validator.msg.Messages.msg;
 public class HeaderValidator extends ObjectValidatorBase<Header> {
 
 	@Override
+	public void runValidations() {
+		if (value.isPresent()) {
+			var target = value.getReferenceOverlay();
+			var header = target != null ? target : value;
+			var json = header.getParsedJson();
+			if (json != null && !json.isObject()) {
+				// ValidatorBase already checked inline values. A reference wrapper
+				// has no JSON of its own, so report the error at the resolved target.
+				if (target != null) {
+					checkJsonType(target, getAllowedJsonTypes(target), results);
+				}
+				return;
+			}
+		}
+		super.runValidations();
+	}
+
+	@Override
 	public void runObjectValidations() {
 		Header header = (Header) value.getOverlay();
 		validateStringField(F_description, false);
