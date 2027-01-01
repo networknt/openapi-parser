@@ -60,7 +60,7 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 			Consumer<Overlay<String>>... otherChecks) {
 		Overlay<String> field = validateField(name, required, String.class, null);
 		checkMissing(field, required);
-		if (field != null && field.isPresent()) {
+		if (hasStringValue(field)) {
 			if (pattern != null) {
 				checkPattern(field, pattern);
 			}
@@ -69,6 +69,11 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 			}
 		}
 		return field;
+	}
+
+	private static boolean hasStringValue(Overlay<String> field) {
+		// A present field can have a rejected JSON type. validateField already reported that error.
+		return field != null && field.isPresent() && field.get() != null;
 	}
 
 	void checkPattern(Overlay<String> field, Pattern pattern) {
@@ -310,7 +315,7 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 
 	public Overlay<String> validateFormatField(String name, boolean required, String type) {
 		Overlay<String> field = validateStringField(name, required);
-		if (field != null && field.isPresent()) {
+		if (hasStringValue(field)) {
 			String normalType = null;
 			switch (field.get()) {
 			case "int32":
