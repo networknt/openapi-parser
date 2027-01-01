@@ -27,9 +27,7 @@ public class EncodingPropertyValidator extends ObjectValidatorBase<EncodingPrope
 		// of those.
 		validateStringField(F_contentType, false);
 
-		// TODO Q: spec says "Headers" (capitalized) for property name -assuming it's a
-		// typo
-		validateMapField(F_headers, false, false, Header.class, null);
+		validateMapField(F_headers, false, false, Header.class, new HeaderValidator());
 		validateStringField(F_style, false, Regexes.STYLE_REGEX);
 		validateBooleanField(F_explode, false);
 		validateBooleanField(F_allowReserved, false);

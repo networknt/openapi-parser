@@ -13,6 +13,36 @@ A light-weight, fast OpenAPI 3.0 parser and validator with minimum third party d
 It is based on the generated code from [KaiZen OpenAPI Parser](https://github.com/RepreZen/KaiZen-OpenApi-Parser) without
 dependency on javaparser-core, guava, commons-cli, commons-io, javax.mail and guice.
 
+### Multipart encoding headers
+
+Use `EncodingProperty.getHeaderObjects()` or `getHeaderObject(name)` to read
+Header Objects, including resolved references. The map is a read-only view.
+Use `setHeaderObject(name, header)` and `removeHeader(name)` to edit entries.
+Validation reports unresolved references and checks schemas added after a
+header is attached. Default serialization preserves references and explicitly
+empty schemas.
+
+A schema field stores a schema value independently of the source field.
+Replacing or removing the source field after `setSchema` leaves the assigned
+value intact. Fields in the same document may still share a schema object, so
+editing that object can affect both fields. Assigning an inline schema across
+documents embeds its local reference targets. An externally referenced schema
+keeps its resolved document and fragment, including recursive references.
+
+When copying an inline header between documents, the setter embeds local
+reference targets and makes relative external references absolute. This also
+works when the source only exists in memory. If a reference cannot be resolved
+or a local cycle prevents expansion, the setter throws `IllegalArgumentException`
+and leaves the destination entry unchanged. A header that is itself externally
+referenced uses its resolved target when a source-local alias would otherwise
+be interpreted in the destination. Embedding shared local targets can increase
+the size of the copied header because each occurrence is serialized inline.
+
+The original string getters and setters remain available and are deprecated.
+`getHeaders()` and `getHeaders(boolean)` return snapshots with null values for
+object entries. Legacy scalar strings still round-trip, but validation rejects
+them because a multipart part header must be an object.
+
 ### Base path compatibility
 
 OpenAPI path keys are relative to the first server URL. With server `/v1`, use

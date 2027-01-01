@@ -12,6 +12,7 @@ package com.networknt.oas.validator.impl;
 
 import com.networknt.oas.model.*;
 import com.networknt.oas.validator.ObjectValidatorBase;
+import com.networknt.oas.validator.ValidationContext;
 
 import static com.networknt.oas.model.impl.HeaderImpl.*;
 import static com.networknt.oas.validator.impl.OpenApi3Messages.IgnContType;
@@ -20,6 +21,24 @@ import static com.networknt.oas.validator.msg.Messages.msg;
 
 
 public class HeaderValidator extends ObjectValidatorBase<Header> {
+
+	@Override
+	public void runValidations() {
+		if (value.isPresent()) {
+			var target = value.getReferenceOverlay();
+			var header = target != null ? target : value;
+			var json = header.getParsedJson();
+			if (json != null && !json.isObject()) {
+				// ValidatorBase already checked inline values. A reference wrapper
+				// has no JSON of its own, so report the error at the resolved target.
+				if (target != null && ValidationContext.visitIfUnvisited(target.getOverlay())) {
+					checkJsonType(target, getAllowedJsonTypes(target), results);
+				}
+				return;
+			}
+		}
+		super.runValidations();
+	}
 
 	@Override
 	public void runObjectValidations() {

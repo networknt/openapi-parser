@@ -14,6 +14,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.networknt.jsonoverlay.*;
 import com.networknt.oas.model.EncodingProperty;
 import com.networknt.oas.model.OpenApi3;
+import com.networknt.oas.model.Header;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 
@@ -40,43 +44,100 @@ public class EncodingPropertyImpl extends PropertiesOverlay<EncodingProperty> im
 
 	// Header
 	@Override
-	public Map<String, String> getHeaders() {
-		return _getMap("headers", String.class);
+	public Map<String, Header> getHeaderObjects() {
+		return Collections.unmodifiableMap(_getMap(F_headers, Header.class));
 	}
 
 	@Override
-	public Map<String, String> getHeaders(boolean elaborate) {
-		return _getMap("headers", elaborate, String.class);
+	public void setHeaderObject(String name, Header header) {
+		if (header == null) {
+			removeHeader(name);
+			return;
+		}
+		var source = Overlay.of(header);
+		var root = source.getRoot();
+		Reference ref = root._getCreatingRef();
+		if (!(root instanceof OpenApi3) && ref != null && ref.getManager() != refMgr) {
+			// A header may itself be referenced or be embedded in another
+			// external component. Only reuse an alias if it still names this header.
+			String path = root == source.getOverlay()
+					? HeaderCopy.externalReference(source, ref, refMgr)
+					: source.getJsonReference();
+			setHeaderEntry(name, _jsonObject().put("$ref", path));
+		} else {
+			// Rebuild inline entries so fields edited through previously absent
+			// overlays (e.g. getSchema().setType(...)) are present for validation.
+			JsonNode json = ((HeaderImpl) header).copyFor(refMgr);
+			setHeaderEntry(name, json.isMissingNode() ? _jsonObject() : json);
+		}
+	}
+
+	private void setHeaderEntry(String name, JsonNode json) {
+		var entry = HeaderImpl.encodingFactory.create(json, null, refMgr);
+		_set(F_headers, name, (Header) entry, Header.class);
+		if (Reference.isReferenceNode(json)) {
+			// MapOverlay.set stores its argument as both entry and value. As in
+			// parsed maps, keep the wrapper for serialization and expose its target.
+			_getMap(F_headers, Header.class).put(name, Overlay.of(entry).get());
+		}
 	}
 
 	@Override
 	public boolean hasHeaders() {
-		return _isPresent("headers");
+		return _isPresent(F_headers) || !getHeaderObjects().isEmpty();
 	}
 
 	@Override
 	public boolean hasHeader(String name) {
-		return _getMap("headers", String.class).containsKey(name);
-	}
-
-	@Override
-	public String getHeader(String name) {
-		return _get("headers", name, String.class);
-	}
-
-	@Override
-	public void setHeaders(Map<String, String> headers) {
-		_setMap("headers", headers, String.class);
-	}
-
-	@Override
-	public void setHeader(String name, String header) {
-		_set("headers", name, header, String.class);
+		return getHeaderObjects().containsKey(name);
 	}
 
 	@Override
 	public void removeHeader(String name) {
-		_remove("headers", name, String.class);
+		_remove(F_headers, name, Header.class);
+	}
+
+	// The original API returned null for object-valued entries. Keep its string view type safe.
+	@Deprecated
+	@Override
+	public Map<String, String> getHeaders() {
+		return getHeaders(true);
+	}
+
+	@Deprecated
+	@Override
+	public Map<String, String> getHeaders(boolean elaborate) {
+		Map<String, String> strings = new LinkedHashMap<>();
+		_getMap(F_headers, elaborate, Header.class).forEach((key, header) -> strings.put(key, scalar(header)));
+		return strings;
+	}
+
+	private static String scalar(Header header) {
+		JsonNode node = header == null ? null : Overlay.of(header).getParsedJson();
+		return node != null && node.isTextual() ? node.textValue() : null;
+	}
+
+	@Deprecated
+	@Override
+	public String getHeader(String name) {
+		return scalar(getHeaderObject(name));
+	}
+
+	@Deprecated
+	@Override
+	public void setHeaders(Map<String, String> headers) {
+		List.copyOf(getHeaderObjects().keySet()).forEach(this::removeHeader);
+		headers.forEach(this::setHeader);
+	}
+
+	@Deprecated
+	@Override
+	public void setHeader(String name, String header) {
+		if (header == null) {
+			removeHeader(name);
+		} else {
+			setHeaderEntry(name, _jsonScalar(header));
+		}
 	}
 
 	// Style
@@ -181,7 +242,7 @@ public class EncodingPropertyImpl extends PropertiesOverlay<EncodingProperty> im
 	protected void _elaborateJson() {
 		super._elaborateJson();
 		_createScalar("contentType", "contentType", StringOverlay.factory);
-		_createMap("headers", "headers", StringOverlay.factory, null);
+		_createMap(F_headers, F_headers, HeaderImpl.encodingFactory, null);
 		_createScalar("style", "style", StringOverlay.factory);
 		_createScalar("explode", "explode", BooleanOverlay.factory);
 		_createScalar("allowReserved", "allowReserved", BooleanOverlay.factory);

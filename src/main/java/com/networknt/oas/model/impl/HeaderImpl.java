@@ -10,6 +10,7 @@
  *******************************************************************************/
 package com.networknt.oas.model.impl;
 
+import com.fasterxml.jackson.core.JsonPointer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.networknt.jsonoverlay.*;
 import com.networknt.oas.model.*;
@@ -31,6 +32,20 @@ public class HeaderImpl extends PropertiesOverlay<Header> implements Header {
 
 	public HeaderImpl(Header header, JsonOverlay<?> parent, ReferenceManager refMgr) {
 		super(header, parent, factory, refMgr);
+	}
+
+	@Override
+	protected JsonNode _toJsonInternal(SerializationOptions options) {
+		JsonNode result = super._toJsonInternal(options);
+		return result.isMissingNode() && json != null && json.isObject() ? _jsonObject() : result;
+	}
+
+	JsonNode copyFor(ReferenceManager destination) {
+		JsonNode copy = toJson();
+		if (refMgr != destination) {
+			new HeaderCopy(refMgr).rebase(overlay, copy);
+		}
+		return copy;
 	}
 
 	// Description
@@ -140,6 +155,11 @@ public class HeaderImpl extends PropertiesOverlay<Header> implements Header {
 		_setScalar("allowReserved", allowReserved, Boolean.class);
 	}
 
+	@Override
+	protected JsonOverlay<?> _findInternal(JsonPointer path) {
+		return SchemaField.unwrap(super._findInternal(path));
+	}
+
 	// Schema
 	@Override
 	public Schema getSchema() {
@@ -153,7 +173,7 @@ public class HeaderImpl extends PropertiesOverlay<Header> implements Header {
 
 	@Override
 	public void setSchema(Schema schema) {
-		_setScalar("schema", schema, Schema.class);
+		_setScalar("schema", SchemaImpl.forAssignment(schema, refMgr), Schema.class);
 	}
 
 	// Example
@@ -324,14 +344,16 @@ public class HeaderImpl extends PropertiesOverlay<Header> implements Header {
 		_createScalar("style", "style", StringOverlay.factory);
 		_createScalar("explode", "explode", BooleanOverlay.factory);
 		_createScalar("allowReserved", "allowReserved", BooleanOverlay.factory);
-		_createScalar("schema", "schema", SchemaImpl.factory);
+		_createScalar("schema", "schema", SchemaField.factory);
 		_createScalar("example", "example", ObjectOverlay.factory);
-		_createMap("examples", "examples", ExampleImpl.factory, "[a-zA-Z0-9\\._-]+");
+		_createMap("examples", "examples", ExampleImpl.factory, null);
 		_createMap("contentMediaTypes", "content", MediaTypeImpl.factory, null);
 		_createMap("extensions", "", ObjectOverlay.factory, "x-.+");
 	}
 
-	public static OverlayFactory<Header> factory = new OverlayFactory<Header>() {
+	public static OverlayFactory<Header> factory = new HeaderFactory();
+
+	private static class HeaderFactory extends OverlayFactory<Header> {
 
 		@Override
 		protected Class<? extends JsonOverlay<? super Header>> getOverlayClass() {
@@ -359,6 +381,31 @@ public class HeaderImpl extends PropertiesOverlay<Header> implements Header {
 		@Override
 		protected boolean isExtendedType() {
 			return false;
+		}
+	}
+
+	static final OverlayFactory<Header> encodingFactory = new HeaderFactory() {
+		@Override
+		public JsonOverlay<Header> create(Header header, JsonOverlay<?> parent, ReferenceManager refMgr) {
+			// Attach the prepared entry directly. Copying a Header by value recursively
+			// elaborates the absent children of its recursive Schema fields.
+			HeaderImpl entry = (HeaderImpl) header;
+			entry._setParent(parent);
+			return entry;
+		}
+
+		@Override
+		public JsonOverlay<Header> _create(JsonNode json, JsonOverlay<?> parent, ReferenceManager refMgr) {
+			if (json.isTextual()) {
+				// Accept legacy string input for round trips, but still validate it as a Header.
+				return new HeaderImpl(json, parent, refMgr) {
+					@Override
+					protected JsonNode _toJsonInternal(SerializationOptions options) {
+						return json;
+					}
+				};
+			}
+			return super._create(json, parent, refMgr);
 		}
 	};
 
