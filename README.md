@@ -22,6 +22,13 @@ Validation reports unresolved references and checks schemas added after a
 header is attached. Default serialization preserves references and explicitly
 empty schemas.
 
+A schema field stores a schema value independently of the source field.
+Replacing or removing the source field after `setSchema` leaves the assigned
+value intact. Fields in the same document may still share a schema object, so
+editing that object can affect both fields. Assigning an inline schema across
+documents embeds its local reference targets. An externally referenced schema
+keeps its resolved document and fragment, including recursive references.
+
 When copying an inline header between documents, the setter embeds local
 reference targets and makes relative external references absolute. This also
 works when the source only exists in memory. If a reference cannot be resolved
