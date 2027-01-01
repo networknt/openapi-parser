@@ -361,12 +361,29 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 	// Type
 	@Override
 	public String getType() {
-		return _get("type", String.class);
+		return _get(F_type, Object.class) instanceof String type ? type : null;
 	}
 
 	@Override
 	public void setType(String type) {
-		_setScalar("type", type, String.class);
+		_setScalar(F_type, type, Object.class);
+	}
+
+	@Override
+	public List<String> getTypes() {
+		Object declaration = _get(F_type, Object.class);
+		if (declaration instanceof String type) {
+			return List.of(type);
+		}
+		if (declaration instanceof List<?> types && types.stream().allMatch(String.class::isInstance)) {
+			return types.stream().map(String.class::cast).toList();
+		}
+		return List.of();
+	}
+
+	@Override
+	public void setTypes(List<String> types) {
+		_setScalar(F_type, types == null ? null : List.copyOf(types), Object.class);
 	}
 
 	// AllOfSchema
@@ -927,7 +944,7 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 		_createScalar("minProperties", "minProperties", IntegerOverlay.factory);
 		_createList("requiredFields", "required", StringOverlay.factory);
 		_createList("enums", "enum", ObjectOverlay.factory);
-		_createScalar("type", "type", StringOverlay.factory);
+		_createScalar(F_type, "type", ObjectOverlay.factory);
 		_createList("allOfSchemas", "allOf", SchemaImpl.factory);
 		_createList("oneOfSchemas", "oneOf", SchemaImpl.factory);
 		_createList("anyOfSchemas", "anyOf", SchemaImpl.factory);

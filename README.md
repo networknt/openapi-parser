@@ -13,6 +13,26 @@ A light-weight, fast OpenAPI 3.0 parser and validator with minimum third party d
 It is based on the generated code from [KaiZen OpenAPI Parser](https://github.com/RepreZen/KaiZen-OpenApi-Parser) without
 dependency on javaparser-core, guava, commons-cli, commons-io, javax.mail and guice.
 
+### OpenAPI 3.1 schema types
+
+For OpenAPI 3.1.x, a schema can declare a single type or a non-empty array of
+distinct type names. Quote `'null'` in YAML so it remains a string.
+
+```yaml
+tag:
+  type: [string, 'null']
+```
+
+Use `schema.getTypes()` to read either form as an ordered list. It returns an
+empty list when the field is absent. The scalar getter `getType()` returns
+Java `null` for arrays. Use `setType("string")` to write a scalar or
+`setTypes(List.of("string", "null"))` to write an array. Serialization keeps
+single-element arrays intact. For OpenAPI 3.0, keep using a scalar type and
+`nullable: true`.
+
+This support is limited to schema type declarations. Other OpenAPI 3.1
+features may still fail validation or be lost during serialization.
+
 ### Multipart encoding headers
 
 Use `EncodingProperty.getHeaderObjects()` or `getHeaderObject(name)` to read
