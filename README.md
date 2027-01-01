@@ -27,7 +27,9 @@ reference targets and makes relative external references absolute. This also
 works when the source only exists in memory. If a reference cannot be resolved
 or a local cycle prevents expansion, the setter throws `IllegalArgumentException`
 and leaves the destination entry unchanged. A header that is itself externally
-referenced keeps its reference, rebased if necessary.
+referenced uses its resolved target when a source-local alias would otherwise
+be interpreted in the destination. Embedding shared local targets can increase
+the size of the copied header because each occurrence is serialized inline.
 
 The original string getters and setters remain available and are deprecated.
 `getHeaders()` and `getHeaders(boolean)` return snapshots with null values for

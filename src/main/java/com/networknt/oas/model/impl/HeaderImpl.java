@@ -340,7 +340,7 @@ public class HeaderImpl extends PropertiesOverlay<Header> implements Header {
 		_createScalar("allowReserved", "allowReserved", BooleanOverlay.factory);
 		_createScalar("schema", "schema", SchemaImpl.factory);
 		_createScalar("example", "example", ObjectOverlay.factory);
-		_createMap("examples", "examples", ExampleImpl.factory, "[a-zA-Z0-9\\._-]+");
+		_createMap("examples", "examples", ExampleImpl.factory, null);
 		_createMap("contentMediaTypes", "content", MediaTypeImpl.factory, null);
 		_createMap("extensions", "", ObjectOverlay.factory, "x-.+");
 	}
