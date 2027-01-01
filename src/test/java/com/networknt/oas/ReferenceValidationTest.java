@@ -128,6 +128,31 @@ class ReferenceValidationTest {
 		assertEquals("/Pet/properties/name", error.getPositionInfo().getPointer().toString());
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"type: 123", "format: 42", "pattern: 42", "maxLength: 'ten'"})
+	void rejectedScalarInExternalSchema(String field, @TempDir Path dir) throws Exception {
+		var file = Files.writeString(dir.resolve("shared.yaml"), "Pet: {" + field + "}\n");
+		var model = parser.parse(SPEC + "    Alias: {$ref: '" + file.toUri() + "#/Pet'}\n", null);
+		assertTypeError(model, "/Pet/" + field.split(":")[0]);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"type: 123", "format: 42", "pattern: 42", "maxLength: 'ten'"})
+	void rejectedScalarInAdditionalProperties(String field) throws Exception {
+		var url = URI.create("https://example.invalid/spec.yaml").toURL();
+		var model = parser.parse(SPEC + "    Parent:\n      additionalProperties: {" + field + "}\n", url);
+		assertTypeError(model, "/components/schemas/Parent/additionalProperties/" + field.split(":")[0]);
+	}
+
+	private static void assertTypeError(OpenApi3 model, String pointer) {
+		assertFalse(model.isValid());
+		var errors = errors(model);
+		assertEquals(1, errors.size(), errors::toString);
+		var error = errors.getFirst();
+		assertTrue(error.getMsg().contains("Incorrect JSON value type"), error::getMsg);
+		assertEquals(pointer, error.getPositionInfo().getPointer().toString());
+	}
+
 	@Test
 	void acceptsRecursiveSchemaWithConcreteTarget() {
 		var model = parser.parse(SPEC + """
