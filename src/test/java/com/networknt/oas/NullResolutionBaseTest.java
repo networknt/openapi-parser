@@ -55,6 +55,26 @@ class NullResolutionBaseTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = { true, false })
+	void distinguishesEncodedSpaceFromLiteralPercent(boolean validate) throws Exception {
+		String spec = SPEC + """
+				components:
+				  schemas:
+				    Pet:
+				      type: object
+				      properties:
+				        'first name': {type: string, title: Space}
+				        'first%20name': {type: integer, title: Percent}
+				    Space: {$ref: '#/components/schemas/Pet/properties/first%20name'}
+				    Percent: {$ref: '#/components/schemas/Pet/properties/first%2520name'}
+				""";
+		for (OpenApi3 model : parseBoth(spec, validate)) {
+			assertEquals("Space", model.getSchema("Space").getTitle());
+			assertEquals("Percent", model.getSchema("Percent").getTitle());
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
 	void nestedReferenceUsesFinalDocument(boolean validate, @TempDir Path dir) throws Exception {
 		Path alias = Files.writeString(dir.resolve("a.yaml"), """
 				Alias: {$ref: 'b.yaml#/Pet'}
