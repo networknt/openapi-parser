@@ -1,0 +1,79 @@
+package com.networknt.oas.model.impl;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+import com.networknt.jsonoverlay.JsonOverlay;
+import com.networknt.jsonoverlay.ListOverlay;
+import com.networknt.jsonoverlay.MapOverlay;
+import com.networknt.jsonoverlay.Overlay;
+import com.networknt.jsonoverlay.PropertiesOverlay;
+import com.networknt.jsonoverlay.Reference;
+import com.networknt.jsonoverlay.ReferenceManager;
+import com.networknt.jsonoverlay.ScalarOverlay;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+
+/** Rewrites references in a serialized header before it leaves its source document. */
+final class HeaderCopy {
+	private final ReferenceManager source;
+	private final Set<JsonOverlay<?>> expanding = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	HeaderCopy(ReferenceManager source) {
+		this.source = source;
+	}
+
+	// Follow the model's fields, not arbitrary JSON in examples, defaults or extensions.
+	void rebase(Overlay<?> value, JsonNode copy) {
+		if (copy instanceof ObjectNode object && value.getOverlay() instanceof PropertiesOverlay<?> props) {
+			for (String field : value.getPropertyNames()) {
+				var child = Overlay.of(props, field, Object.class);
+				String key = child.getPathInParent();
+				if (!key.isEmpty() && object.has(key)) {
+					object.set(key, copyEntry(child, value.getReference(field), object.get(key)));
+				}
+			}
+		} else if (copy instanceof ObjectNode object && value.getOverlay() instanceof MapOverlay<?> map) {
+			for (String key : map.keySet()) {
+				if (object.has(key)) {
+					object.set(key, copyEntry(Overlay.of(map, key), value.getReference(key), object.get(key)));
+				}
+			}
+		} else if (copy instanceof ArrayNode array && value.getOverlay() instanceof ListOverlay<?> list) {
+			for (int i = 0; i < list.size(); i++) {
+				array.set(i, copyEntry(Overlay.of(list, i), value.getReference(i), array.get(i)));
+			}
+		}
+	}
+
+	private JsonNode copyEntry(Overlay<?> child, Reference ref, JsonNode copy) {
+		if (child.getOverlay() instanceof ScalarOverlay<?>) {
+			return copy;
+		}
+		if (ref == null) {
+			rebase(child, copy);
+			return copy;
+		}
+		if (!ref.isValid()) {
+			throw new IllegalArgumentException("Cannot copy unresolved header reference " + ref.getRefString());
+		}
+		Overlay<?> target = child.getReferenceOverlay();
+		if (ref.getManager() != source) {
+			// A local alias may itself point into an external document.
+			String path = ref.getRefString().startsWith("#") ? target.getJsonReference() : ref.getNormalizedRef();
+			return ((ObjectNode) copy).put("$ref", path);
+		}
+		// Even a named source document may exist only in memory. Snapshot its
+		// local targets instead of relying on a future reload of the base URL.
+		if (!expanding.add(target.getOverlay())) {
+			throw new IllegalArgumentException("Cannot inline recursive header reference " + ref.getRefString());
+		}
+		JsonNode result = target.toJson();
+		rebase(target, result);
+		expanding.remove(target.getOverlay());
+		return result;
+	}
+}

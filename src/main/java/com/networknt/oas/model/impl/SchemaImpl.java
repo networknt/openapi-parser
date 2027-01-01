@@ -45,6 +45,13 @@ public class SchemaImpl extends PropertiesOverlay<Schema> implements Schema {
 		super(schema, parent, factory, refMgr);
 	}
 
+	@Override
+	protected JsonNode _toJsonInternal(SerializationOptions options) {
+		// An explicitly supplied empty schema is meaningful in fields, maps and lists.
+		JsonNode result = super._toJsonInternal(options);
+		return result.isMissingNode() && json != null && json.isObject() ? _jsonObject() : result;
+	}
+
 	// Title
 	@Override
 	public String getTitle() {

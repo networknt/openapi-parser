@@ -32,7 +32,13 @@ public interface EncodingProperty extends IJsonOverlay<EncodingProperty>, IModel
 		return getHeaderObjects().get(name);
 	}
 
-	/** Sets a Header Object. Legacy string-only implementations may not support this. */
+	/**
+	 * Sets a Header Object. Cross-document copies of inline headers embed local
+	 * reference targets and retain external targets using absolute URLs.
+	 * @throws IllegalArgumentException if a nested reference cannot be resolved
+	 *         or a local reference cycle prevents copying between documents
+	 * @throws UnsupportedOperationException for legacy string-only implementations
+	 */
 	default void setHeaderObject(String name, Header header) {
 		throw new UnsupportedOperationException("Header Objects are unsupported");
 	}

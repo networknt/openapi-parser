@@ -13,6 +13,7 @@ package com.networknt.oas.validator;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.*;
 import com.networknt.jsonoverlay.*;
+import com.networknt.oas.model.Schema;
 
 import java.io.IOException;
 import java.net.MalformedURLException;
@@ -203,13 +204,21 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 		}
 		checkJsonType(field, getAllowedJsonTypes(field), results);
 		checkMissing(field, required);
-		if (field != null && field.isPresent() && validator != null) {
+		if (validator != null && field != null && presentForValidation(field)) {
 			validator.validate(field);
 			for (Consumer<Overlay<F>> otherCheck : otherChecks) {
 				otherCheck.accept(field);
 			}
 		}
 		return field;
+	}
+
+	static boolean presentForValidation(Overlay<?> field) {
+		// Editing a child of a missing schema does not update the parent overlay's
+		// presence flag. Only inspect schemas the caller has already materialized.
+		return field.isPresent() || (field.getOverlay() instanceof Schema && field.isElaborated()
+				&& field.getParsedJson() != null && field.getParsedJson().isMissingNode()
+				&& !field.toJson().isMissingNode());
 	}
 
 	public <X> Overlay<List<X>> validateListField(String name, boolean nonEmpty, boolean unique, Class<X> itemClass,
