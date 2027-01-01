@@ -13,6 +13,19 @@ A light-weight, fast OpenAPI 3.0 parser and validator with minimum third party d
 It is based on the generated code from [KaiZen OpenAPI Parser](https://github.com/RepreZen/KaiZen-OpenApi-Parser) without
 dependency on javaparser-core, guava, commons-cli, commons-io, javax.mail and guice.
 
+### Multipart encoding headers
+
+Use `EncodingProperty.getHeaderObjects()` or `getHeaderObject(name)` to read
+Header Objects, including resolved references. Use `setHeaderObject(name, header)`
+and `removeHeader(name)` to edit entries. Validation reports unresolved headers
+and schema references inside headers. Default serialization retains the original
+`$ref` for referenced entries.
+
+The original string getters and setters remain available and are deprecated.
+`getHeaders()` and `getHeaders(boolean)` return snapshots with null values for
+object entries. Legacy scalar strings still round-trip, but validation rejects
+them because a multipart part header must be an object.
+
 ### Base path compatibility
 
 OpenAPI path keys are relative to the first server URL. With server `/v1`, use
