@@ -270,4 +270,22 @@ class ReferenceValidationTest {
 			assertTrue(model.isValid(), () -> errors(model).toString());
 		}
 	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void reportsMissingParameterNameOnce(boolean external, @TempDir Path dir) throws Exception {
+		String parameter = "{in: query, schema: {type: string}}";
+		Files.writeString(dir.resolve("common.yaml"), "Param: " + parameter);
+		String spec = """
+				openapi: 3.0.0
+				info: {title: Test, version: 1.0.0}
+				paths: {}
+				components:
+				  parameters:
+				    Param: %s
+				""".formatted(external ? "{$ref: './common.yaml#/Param'}" : parameter);
+		var model = parser.parse(spec, dir.resolve("api.yaml").toUri().toURL());
+		assertEquals(List.of("Required field 'name' is missing"),
+				errors(model).stream().map(ValidationItem::getMsg).toList());
+	}
 }

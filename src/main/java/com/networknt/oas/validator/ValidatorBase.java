@@ -59,7 +59,6 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 	public final Overlay<String> validateStringField(String name, boolean required, Pattern pattern,
 			Consumer<Overlay<String>>... otherChecks) {
 		Overlay<String> field = validateField(name, required, String.class, null);
-		checkMissing(field, required);
 		if (hasStringValue(field)) {
 			if (pattern != null) {
 				checkPattern(field, pattern);
@@ -182,7 +181,6 @@ public abstract class ValidatorBase<V> implements Validator<V> {
 	public Overlay<Number> validateNumericField(String name, boolean required, Function<Number, Boolean> test,
 			String desc) {
 		Overlay<Number> field = validateField(name, required, Number.class, null);
-		checkMissing(field, required);
 		if (field != null && field.isPresent() && test != null) {
 			Number n = field.get();
 			// A rejected scalar has no numeric overlay value; the type error is already recorded.

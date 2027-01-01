@@ -16,7 +16,9 @@ import com.networknt.oas.model.impl.LinkImpl;
 import com.networknt.oas.validator.ObjectValidatorBase;
 import com.networknt.oas.validator.ValidationContext;
 import com.networknt.oas.validator.ValidationResults;
+import com.networknt.oas.validator.VisitedObjectRegistry;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -112,13 +114,25 @@ public class LinkValidator extends ObjectValidatorBase<Link> {
 	}
 
 	private Target findOperationById(OpenApi3 model, String operationId) {
-		for (Path path : model.getPaths().values()) {
-			if (path == null) {
+		// Lookup must not mark these objects as visited by the validation pass.
+		var seen = new VisitedObjectRegistry();
+		var paths = new ArrayList<>(model.getPaths().values());
+		for (int i = 0; i < paths.size(); i++) {
+			Path path = paths.get(i);
+			if (path == null || !seen.visitIfUnvisited(path)) {
 				continue;
 			}
 			for (Operation op : path.getOperations().values()) {
-				if (op != null && operationId.equals(op.getOperationId())) {
+				if (op == null) {
+					continue;
+				}
+				if (operationId.equals(op.getOperationId())) {
 					return new Target(path, op);
+				}
+				for (Callback callback : op.getCallbacks().values()) {
+					if (callback != null && seen.visitIfUnvisited(callback)) {
+						paths.addAll(callback.getCallbackPaths().values());
+					}
 				}
 			}
 		}
