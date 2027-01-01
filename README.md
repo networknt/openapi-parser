@@ -16,10 +16,12 @@ dependency on javaparser-core, guava, commons-cli, commons-io, javax.mail and gu
 ### Multipart encoding headers
 
 Use `EncodingProperty.getHeaderObjects()` or `getHeaderObject(name)` to read
-Header Objects, including resolved references. Use `setHeaderObject(name, header)`
-and `removeHeader(name)` to edit entries. Validation reports unresolved headers
-and schema references inside headers. Default serialization retains the original
-`$ref` for referenced entries.
+Header Objects, including resolved references. The map is a read-only view.
+Use `setHeaderObject(name, header)` and `removeHeader(name)` to edit entries.
+The setter copies inline headers and retains external references, using an
+absolute reference if the relative URL would change targets. Validation reports
+unresolved headers and schema references inside headers. Default serialization
+preserves references and explicitly empty schemas.
 
 The original string getters and setters remain available and are deprecated.
 `getHeaders()` and `getHeaders(boolean)` return snapshots with null values for

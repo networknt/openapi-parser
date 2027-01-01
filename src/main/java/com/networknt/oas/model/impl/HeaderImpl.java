@@ -11,6 +11,7 @@
 package com.networknt.oas.model.impl;
 
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.networknt.jsonoverlay.*;
 import com.networknt.oas.model.*;
 import java.util.Map;
@@ -31,6 +32,21 @@ public class HeaderImpl extends PropertiesOverlay<Header> implements Header {
 
 	public HeaderImpl(Header header, JsonOverlay<?> parent, ReferenceManager refMgr) {
 		super(header, parent, factory, refMgr);
+	}
+
+	@Override
+	protected JsonNode _toJsonInternal(SerializationOptions options) {
+		JsonNode result = super._toJsonInternal(options);
+		if (json == null || !json.isObject()) {
+			return result;
+		}
+		// Empty objects in a header map must not turn into null entries.
+		ObjectNode object = result.isMissingNode() ? _jsonObject() : (ObjectNode) result;
+		if (json.path(F_schema).isObject() && !object.has(F_schema)
+				&& Overlay.of(this, F_schema, Schema.class).isPresent()) {
+			object.set(F_schema, _jsonObject());
+		}
+		return object;
 	}
 
 	// Description

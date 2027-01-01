@@ -22,7 +22,7 @@ public interface EncodingProperty extends IJsonOverlay<EncodingProperty>, IModel
 
 	void setContentType(String contentType);
 
-	/** Header Objects keyed by part header name. Unresolved references have null values. */
+	/** Read-only view of Header Objects keyed by part header name. Unresolved references have null values. */
 	default Map<String, Header> getHeaderObjects() {
 		return Map.of();
 	}
